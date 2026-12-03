@@ -42,7 +42,7 @@ function screenerPageHTML() {
     <section class="screener-hero">
       <span class="eyebrow"><i class="dot"></i>反向选股 · 批量研判</span>
       <h1>从热门股里，<br><span>筛出高分标的。</span></h1>
-      <p class="lede">取沪深 A 股成交额前列的股票，逐只运行与个股研判页完全相同的四维评分引擎，按综合分降序排列。阈值可调，超过门槛的标的自动高亮。</p>
+      <p class="lede">取沪深 A 股成交额前列的股票，逐只运行与个股研判页完全相同的五维评分引擎，按综合分降序排列。阈值可调，超过门槛的标的自动高亮。</p>
       <div class="screener-hero-note">${ico('info', 'sm')}扫描受公开接口限流约束，逐只串行获取研报与财务数据，通常需 1–3 分钟；已缓存的数据会直接复用。</div>
     </section>
 
@@ -53,7 +53,7 @@ function screenerPageHTML() {
     </section>
 
     <div class="source-note screener-disclaimer">
-      候选池：东方财富沪深 A 股成交额排行（剔除 ST / 退市）。评分口径与个股研判页一致：研报 30% · 盈利成长 25% · 技术动量 25% · 新闻舆情 20%（缺失维度从权重中剔除）。高分仅代表公开数据在该口径下的相对优势，不构成投资建议。
+      候选池：东方财富沪深 A 股成交额排行（剔除 ST / 退市）。评分口径与个股研判页一致：研报 26% · 盈利成长 22% · 技术动量 20% · 新闻舆情 17% · 风险调整 15%（缺失维度从权重中剔除）。高分仅代表公开数据在该口径下的相对优势，不构成投资建议。
     </div>
   </div>`;
 }
@@ -67,7 +67,7 @@ function screenerIdleHTML() {
 }
 
 function screenerLoadingHTML() {
-  return `<div class="card screener-empty">${loadingCard('正在拉取热门榜单与四维数据…', 5)}</div>`;
+  return `<div class="card screener-empty">${loadingCard('正在拉取热门榜单与五维数据…', 5)}</div>`;
 }
 
 /* 单只候选股的一行 */
@@ -150,7 +150,7 @@ function screenerResultsHTML(rows, threshold, meta = {}) {
         <table class="screener-table">
           <thead><tr>
             <th>#</th><th>股票</th><th>现价 / 涨跌</th><th>综合分</th>
-            <th>四维分（研报 / 盈利 / 技术 / 舆情）</th><th>覆盖</th><th></th>
+            <th>五维分（研报 / 盈利 / 技术 / 舆情 / 风险）</th><th>覆盖</th><th></th>
           </tr></thead>
           <tbody>${list.map((r) => screenerRowHTML(r, threshold)).join('')}</tbody>
         </table>

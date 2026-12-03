@@ -84,7 +84,7 @@ function renderRadar(dims) {
       }</text><text class="radar-value" x="${x.toFixed(1)}" y="${(y + dy + 12).toFixed(1)}" text-anchor="${anchor}">${text}</text>`;
     })
     .join('');
-  return `<svg viewBox="0 0 260 250" role="img" aria-label="四维因子雷达图">${rings}${axes}${area}${dots}${labels}</svg>`;
+  return `<svg viewBox="0 0 260 250" role="img" aria-label="${dims.length}维因子雷达图">${rings}${axes}${area}${dots}${labels}</svg>`;
 }
 
 function renderSparkline(points) {

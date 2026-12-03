@@ -94,7 +94,7 @@ function analysisShell(stock) {
 
     <div id="overviewArea">
       <div class="overview-grid">
-        <aside class="card score-card">${loadingCard('正在汇总四维评分…', 4)}</aside>
+        <aside class="card score-card">${loadingCard('正在汇总五维评分…', 5)}</aside>
         <article class="card factor-card">${loadingCard('正在建立因子雷达…', 5)}</article>
       </div>
       <div id="chartSection" style="margin-top:16px">${loadingCard('正在绘制近一年走势…', 2)}</div>
@@ -276,16 +276,17 @@ function renderFactorCard(score) {
       </div>`
     )
     .join('');
+  const weightLine = score.dims.map((d) => `${d.short} ${d.weight}%`).join(' / ');
   return `<article class="card factor-card">
-    <div class="card-kicker">${ico('target')}四维因子 · 权重与依据</div>
+    <div class="card-kicker">${ico('target')}五维因子 · 权重与依据</div>
     <div class="factor-grid">
       <div class="radar-wrap">${renderRadar(score.dims)}</div>
       <div class="dims">${score.dims.map(dimRow).join('')}</div>
     </div>
     <details class="score-explain" open>
-      <summary>评分依据 <span>可用 ${availCount}/${dimCount} 维 · 权重覆盖 ${score.coverage}% · ${score.missing.length ? `缺失 ${esc(score.missing.join('、'))}` : '四维齐全'}</span></summary>
+      <summary>评分依据 <span>可用 ${availCount}/${dimCount} 维 · 权重覆盖 ${score.coverage}% · ${score.missing.length ? `缺失 ${esc(score.missing.join('、'))}` : '五维齐全'}</span></summary>
       <div class="explain-grid">${explain}</div>
-      <p class="inline-note">综合分 = 可用维度加权平均（研报 30% / 盈利 25% / 技术 25% / 舆情 20%），缺失维度从权重中剔除，再乘以覆盖度折算系数（0.6 + 0.4 × 覆盖度）。评级、目标价、财务与情绪均来自公开数据，不做主观填充。</p>
+      <p class="inline-note">综合分 = 可用维度加权平均（${esc(weightLine)}），缺失维度从权重中剔除，再乘以覆盖度折算系数（0.6 + 0.4 × 覆盖度）。评级、目标价、财务与情绪均来自公开数据；风险维度由日线本地计算，不做主观填充。</p>
     </details>
   </article>`;
 }

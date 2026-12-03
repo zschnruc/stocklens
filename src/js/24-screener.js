@@ -57,7 +57,7 @@ function normalizeScreenerRow(r) {
   };
 }
 
-/* 纯函数：对单只候选股的四维数据调用既有评分引擎 */
+/* 纯函数：对单只候选股的五维数据调用既有评分引擎 */
 function scoreScreenerCandidate({ stock, quote, kline, reports, financials, news }) {
   return computeScore({
     market: 'A',
@@ -69,7 +69,7 @@ function scoreScreenerCandidate({ stock, quote, kline, reports, financials, news
   });
 }
 
-/* 拉取单只候选股的完整四维数据；任何单项失败都降级为 null，不阻断整轮扫描 */
+/* 拉取单只候选股的完整五维数据；任何单项失败都降级为 null，不阻断整轮扫描 */
 async function fetchCandidateData(stock, quote) {
   const [kline, reports, financials, news] = await Promise.all([
     getKline(stock, quote).catch(() => null),

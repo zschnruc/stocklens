@@ -494,16 +494,44 @@ function auditCandlestick(html, expectBars) {
   check('美股 secucode：.N 保持', usSecucode({ code: 'JPM', rawCode: 'JPM.N' }) === 'JPM.N');
   check('美股 secucode：无后缀补 .O', usSecucode({ code: 'NVDA' }) === 'NVDA.O');
 
+  const riskRows = Array.from({ length: 140 }, (_, i) => ({ close: 100 + i * 0.1 + Math.sin(i / 3) * 2 }));
   const usScore = computeScore({
     market: 'US',
     quote: { price: 100 },
-    kline: { metrics: { r20: 5, r60: 10, r120: 15, trend: '多头排列', maxDrawdown: -5, ma20: 10, ma60: 9, volatility: 0.3 } },
+    kline: { points: riskRows, metrics: { r20: 5, r60: 10, r120: 15, trend: '多头排列', maxDrawdown: -5, ma20: 10, ma60: 9, volatility: 0.3 } },
     reports: null,
     financials: { supported: true, revenueYoY: 10, profitYoY: 12, roe: 8, period: '2026年 年报' },
     news: [{ title: '公司增长强劲', content: '' }],
   });
-  check('评分返回可用维度数与总维度数', usScore.availableCount === 3 && usScore.dimCount === 4 && usScore.coverage === 70);
+  check('评分返回可用维度数与总维度数', usScore.availableCount === 4 && usScore.dimCount === 5 && usScore.coverage === 74);
   check('非 A 股评分附带跨市场不可直接比较提示', /请勿与 A 股直接比较高低/.test(usScore.desc));
+
+  console.log('风险调整收益维度（FR-22，离线纯函数）');
+  const smoothUp = Array.from({ length: 160 }, (_, i) => ({ close: 100 + i * 0.2 }));
+  const volatileDown = Array.from({ length: 160 }, (_, i) => ({
+    close: 100 + (i % 2 ? -6 : 5) - (i > 120 ? i - 120 : 0),
+  }));
+  const rmSmooth = riskAdjustMetrics(smoothUp, { r120: 20 });
+  const rmVolatile = riskAdjustMetrics(volatileDown, { r120: -10 });
+  check('低波动单调上涨：下行波动为 0、卡玛为正', rmSmooth && rmSmooth.downside === 0 && rmSmooth.calmar > 0 && rmSmooth.maxDrawdown === 0);
+  check('剧烈震荡下跌：下行波动显著、回撤更深', rmVolatile && rmVolatile.downside > rmSmooth.downside && rmVolatile.maxDrawdown < rmSmooth.maxDrawdown);
+  check('低波动标的的风险调整分高于高波动标的', scoreRiskAdjusted({ kline: { points: smoothUp, metrics: { r120: 20 } } }).score > scoreRiskAdjusted({ kline: { points: volatileDown, metrics: { r120: -10 } } }).score);
+  check('日线不足 30 根时风险维度降级不可用', riskAdjustMetrics([{ close: 10 }, { close: 11 }], { r120: 5 }) === null && scoreRiskAdjusted({ kline: { points: [{ close: 10 }] } }).available === false);
+  check('无 kline 时风险维度不可用且不臆造', scoreRiskAdjusted({}).available === false && scoreRiskAdjusted({ kline: null }).available === false);
+  check('技术面不再因回撤扣分（与技术维度正交）', scoreTechnical({ kline: { metrics: { r20: 5, r60: 10, r120: 15, trend: '多头排列', maxDrawdown: -30, ma20: 10, ma60: 9, volatility: 0.3 } } }).score === scoreTechnical({ kline: { metrics: { r20: 5, r60: 10, r120: 15, trend: '多头排列', maxDrawdown: -3, ma20: 10, ma60: 9, volatility: 0.3 } } }).score);
+  const fiveDim = computeScore({
+    market: 'A',
+    quote: { price: 100 },
+    kline: { points: smoothUp, metrics: { r20: 5, r60: 10, r120: 20, trend: '多头排列', maxDrawdown: -2, ma20: 10, ma60: 9, volatility: 12 } },
+    reports: { list: [{ title: '买入', ratingScore: 0.9, rawDate: '2026-11-01' }] },
+    financials: { supported: true, revenueYoY: 20, profitYoY: 25, roe: 18, period: '2026年 年报' },
+    news: [{ title: '公司增长强劲', content: '' }],
+  });
+  check('A 股五维齐全时覆盖 100 且风险维度可用', fiveDim.dimCount === 5 && fiveDim.availableCount === 5 && fiveDim.coverage === 100 && fiveDim.comparable === true);
+  check('A 股五维齐全时风险维度携带可解释依据', (() => {
+    const r = fiveDim.dims.find((d) => d.key === 'risk');
+    return r && r.available && r.reasons.length >= 3 && /波动|回撤|卡玛/.test(r.note);
+  })());
 
   console.log('K 线分钟级周期（v2.3，离线纯函数）');
   check('周期归一化支持分钟线', normalizeKlinePeriod('5m') === '5m' && normalizeKlinePeriod('15m') === '15m' && normalizeKlinePeriod('60m') === '60m');
@@ -601,12 +629,12 @@ function auditCandlestick(html, expectBars) {
   const partialScore = computeScore({
     market: 'US',
     quote: { price: 100 },
-    kline: { metrics: { r20: 8, r60: 20, r120: 40, trend: '多头排列', maxDrawdown: -6, ma20: 95, ma60: 90, volatility: 0.3 } },
+    kline: { points: riskRows, metrics: { r20: 8, r60: 20, r120: 40, trend: '多头排列', maxDrawdown: -6, ma20: 95, ma60: 90, volatility: 0.3 } },
     reports: { list: [] },
     financials: { supported: false },
     news: Array.from({ length: 8 }, () => ({ title: '公司业绩增长超预期 创新高', date: '2026-11-01' })),
   });
-  check('个股覆盖不足时标记不可比', partialScore.coverage === 45 && partialScore.comparable === false);
+  check('个股覆盖不足时标记不可比', partialScore.coverage === 52 && partialScore.comparable === false);
   const partialEtf = computeEtfScore({
     quote: { price: 1 },
     kline: {},

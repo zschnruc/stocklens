@@ -4,10 +4,12 @@
 'use strict';
 
 const DIM_META = [
-  { key: 'reports', name: '研报与机构评级', short: '研报', weight: 30, icon: 'book' },
-  { key: 'financial', name: '盈利与成长', short: '盈利', weight: 25, icon: 'trendUp' },
-  { key: 'technical', name: '技术面动量', short: '技术', weight: 25, icon: 'activity' },
-  { key: 'news', name: '新闻舆情', short: '舆情', weight: 20, icon: 'news' },
+  { key: 'reports', name: '研报与机构评级', short: '研报', weight: 26, icon: 'book' },
+  { key: 'financial', name: '盈利与成长', short: '盈利', weight: 22, icon: 'trendUp' },
+  { key: 'technical', name: '技术面动量', short: '技术', weight: 20, icon: 'activity' },
+  { key: 'news', name: '新闻舆情', short: '舆情', weight: 17, icon: 'news' },
+  /* FR-22：风险调整收益独立成维，与技术面动量正交；回撤扣分已从技术面剥离，避免重复计价 */
+  { key: 'risk', name: '风险调整收益', short: '风险', weight: 15, icon: 'shield' },
 ];
 
 const SENTIMENT_POS = [
@@ -267,21 +269,92 @@ function scoreTechnical(data) {
   else if (k.trend === '空头排列') parts.push([15, 0.1]);
   else parts.push([50, 0.1]);
   const totalW = parts.reduce((a, p) => a + p[1], 0);
-  let score = parts.reduce((a, p) => a + p[0] * p[1], 0) / totalW;
-  if (Number.isFinite(k.maxDrawdown) && k.maxDrawdown < -10) {
-    score += Math.max(-18, (k.maxDrawdown + 10) * 0.6);
-  }
-  score = Math.round(clamp(score, 0, 100));
+  /* FR-22：回撤/波动已从本维度剥离，交由「风险调整收益」独立计分，避免共线重复计价 */
+  const score = Math.round(clamp(parts.reduce((a, p) => a + p[0] * p[1], 0) / totalW, 0, 100));
   const reasons = [
     `近 20 日 ${fmtPct(k.r20)}，近 60 日 ${fmtPct(k.r60)}，近 120 日 ${fmtPct(k.r120)}。`,
     `均线形态：${k.trend}；20 日均线 ${fmtPrice(k.ma20)}，60 日均线 ${fmtPrice(k.ma60)}。`,
-    `近 120 日最大回撤 ${fmtPct(k.maxDrawdown)}，年化波动约 ${ratioText(k.volatility)}。`,
-    Number.isFinite(k.maxDrawdown) && k.maxDrawdown < -10
-      ? `回撤超过 10%，已按幅度扣分 ${Math.min(18, Math.round((-10 - k.maxDrawdown) * 0.6))} 分。`
-      : '回撤在 10% 以内，未触发回撤扣分。',
+    `本维度只打方向/速度：近 120 日最大回撤 ${fmtPct(k.maxDrawdown)}、年化波动 ${ratioText(k.volatility)} 已移交「风险调整收益」维度计分。`,
   ];
   const note = `20日 ${fmtPct(k.r20)} · 60日 ${fmtPct(k.r60)} · ${k.trend}`;
   return { available: true, score, note, reasons };
+}
+
+/* FR-22 风险调整收益：全部指标由已有日线本地计算，零新增请求。
+   与技术面动量正交——本维度只打「单位风险换来的回报」，动量归技术面。
+   close 数不足 30 根时返回 null，由 scoreRiskAdjusted 标记为不可用，不臆造数据。 */
+function riskAdjustMetrics(points, metrics) {
+  const closes = Array.isArray(points)
+    ? points.map((p) => num(p && p.close)).filter((n) => Number.isFinite(n) && n > 0)
+    : [];
+  if (closes.length < 30) return null;
+  const recent = closes.slice(-120);
+  const daily = [];
+  for (let i = 1; i < recent.length; i += 1) daily.push(recent[i] / recent[i - 1] - 1);
+  const n = daily.length;
+  if (n < 20) return null;
+  const mean = daily.reduce((a, b) => a + b, 0) / n;
+  const variance = daily.reduce((a, r) => a + (r - mean) ** 2, 0) / n;
+  const volatility = Math.sqrt(variance) * Math.sqrt(252) * 100;
+  /* 下行半方差：只惩罚下跌波动，避免上行大涨被误判为「风险」 */
+  const downside = Math.sqrt(daily.reduce((a, r) => a + Math.min(r, 0) ** 2, 0) / n) * Math.sqrt(252) * 100;
+  let peak = recent[0];
+  let maxDrawdown = 0;
+  recent.forEach((c) => {
+    peak = Math.max(peak, c);
+    maxDrawdown = Math.min(maxDrawdown, (c / peak - 1) * 100);
+  });
+  /* 年化收益用复利外推；r120 缺失（不足 120 根）时留空，卡玛比率按有值项折算 */
+  const r120 = metrics && Number.isFinite(metrics.r120) ? metrics.r120 : null;
+  const annualReturn = r120 !== null ? ((1 + r120 / 100) ** (252 / n) - 1) * 100 : null;
+  const calmar = annualReturn !== null
+    ? annualReturn / Math.max(Math.abs(maxDrawdown), 1)
+    : null;
+  const sharpe = volatility > 0 && annualReturn !== null ? annualReturn / volatility : null;
+  return {
+    volatility,
+    downside,
+    maxDrawdown,
+    annualReturn,
+    calmar,
+    sharpe,
+    days: closes.length,
+  };
+}
+
+function scoreRiskAdjusted(data) {
+  const k = data.kline;
+  const m = riskAdjustMetrics(k && k.points, k && k.metrics);
+  if (!m) return { available: false, note: '有效日线不足 30 根，风险指标无法计算', reasons: [] };
+  const parts = [];
+  const reasons = [];
+  /* band 传负值实现「越低越好」：波动 15%→95，20%→85，依此类推 */
+  const volScore = band(-m.volatility, [
+    [-15, 95], [-25, 85], [-40, 70], [-60, 52], [-90, 32],
+  ], 18);
+  const ddScore = band(m.maxDrawdown, [
+    [-5, 96], [-10, 86], [-18, 72], [-30, 52], [-45, 32],
+  ], 16);
+  const calmarScore = band(m.calmar, [
+    [1.5, 96], [1.0, 86], [0.6, 72], [0.3, 56], [0, 44],
+  ], 26);
+  if (volScore !== null) parts.push([volScore, 0.3]);
+  if (ddScore !== null) parts.push([ddScore, 0.3]);
+  if (calmarScore !== null) parts.push([calmarScore, 0.4]);
+  if (!parts.length) return { available: false, note: '风险指标无有效值', reasons: [] };
+  const totalW = parts.reduce((a, p) => a + p[1], 0);
+  const score = Math.round(parts.reduce((a, p) => a + p[0] * p[1], 0) / totalW);
+  reasons.push(`近 ${m.days} 根日线本地计算：年化波动 ${ratioText(m.volatility)}，波动子项 ${volScore}。`);
+  reasons.push(`下行波动 ${ratioText(m.downside)}（只统计下跌日，上行大涨不算风险）；近 120 日最大回撤 ${fmtPct(m.maxDrawdown)}，回撤子项 ${ddScore}。`);
+  reasons.push(
+    m.annualReturn !== null
+      ? `年化收益近似 ${fmtPct(m.annualReturn)}，卡玛比率（收益/最大回撤）${m.calmar.toFixed(2)}、夏普近似 ${m.sharpe.toFixed(2)}，风险调整子项 ${calmarScore}。`
+      : '有效日线不足 120 根，年化收益与卡玛比率不计入，按波动+回撤折算。'
+  );
+  reasons.push('子项权重：波动 30% / 回撤 30% / 风险调整收益 40%；历史波动与回撤在极端行情下会失效，低波动不等于低风险。');
+  const bits = [`波动 ${ratioText(m.volatility)}`, `回撤 ${fmtPct(m.maxDrawdown)}`];
+  if (m.calmar !== null) bits.push(`卡玛 ${m.calmar.toFixed(2)}`);
+  return { available: true, score, note: bits.join(' · '), reasons };
 }
 
 function scoreNews(data) {
@@ -310,6 +383,7 @@ function computeScore({ market, quote, kline, reports, financials, news }) {
     financial: scoreFinancial(data),
     technical: scoreTechnical(data),
     news: scoreNews(data),
+    risk: scoreRiskAdjusted(data),
   };
   const dims = DIM_META.map((meta) => {
     const r = results[meta.key];

@@ -35,7 +35,7 @@ const FEATURES = [
   },
   {
     icon: 'target',
-    title: '四维研判',
+    title: '五维研判',
     desc: '把研报、盈利成长、技术动量与新闻舆情拆成四个可解释维度，缺失数据不臆造、不计分。',
     tags: ['研报评级', '盈利成长', '技术动量', '新闻舆情'],
   },
@@ -184,7 +184,7 @@ function homeHTML() {
       <div class="boards-head">
         <div class="section-kicker">市场动向</div>
         <h2 id="boardsTitle">当下热门 · 资金流向</h2>
-        <p>点击任意一只，进入完整四维研判。榜单随行情刷新，数据来自公开接口。</p>
+        <p>点击任意一只，进入完整五维研判。榜单随行情刷新，数据来自公开接口。</p>
       </div>
       <div class="boards-grid">
         <article class="card board-card" id="hotBoardCard">
