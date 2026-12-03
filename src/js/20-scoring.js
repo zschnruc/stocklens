@@ -222,6 +222,13 @@ function scoreReports(data, quote) {
   } else {
     reasons.push('缺少上次评级记录，预期修正子项不计入。');
   }
+  if (consensus && Number.isFinite(consensus.epsNow)) {
+    reasons.push(
+      `卖方一致预期 EPS：今年 ${consensus.epsNow.toFixed(2)}${
+        Number.isFinite(consensus.epsNext) ? `，明年 ${consensus.epsNext.toFixed(2)}` : ''
+      }（${rated.length} 篇取中位数）。`
+    );
+  }
   if (rated.length) {
     reasons.push(`已评级 ${rated.length} 篇：买入/增持 ${buys} 篇，中性 ${neutrals} 篇，减持/卖出 ${sells} 篇；按近 30 天加权，评级均值 ${Math.round(rating)}。`);
   } else {
