@@ -256,6 +256,7 @@ function dimRow(d) {
   }</b>/100</span></div>
     <div class="dim-bar ${d.available ? '' : 'unavailable'}"><i style="width:${d.available ? d.score : 100}%"></i></div>
     <div class="dim-note" title="${esc(d.note)}">${esc(d.available ? d.note : '不可用 · ' + d.note)}</div>
+    ${d.plain ? `<p class="dim-plain">${esc(d.plain)}</p>` : ''}
   </div>`;
 }
 
@@ -273,6 +274,7 @@ function renderFactorCard(score) {
             ? `<ul>${d.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`
             : `<p>${esc(d.note)}，该维度不计入综合分，剩余维度按权重归一化。</p>`
         }
+        ${dimGlossHTML(d)}
       </div>`
     )
     .join('');
@@ -287,6 +289,7 @@ function renderFactorCard(score) {
       <summary>评分依据 <span>可用 ${availCount}/${dimCount} 维 · 权重覆盖 ${score.coverage}% · ${score.missing.length ? `缺失 ${esc(score.missing.join('、'))}` : '五维齐全'}</span></summary>
       <div class="explain-grid">${explain}</div>
       <p class="inline-note">综合分 = 可用维度加权平均（${esc(weightLine)}），缺失维度从权重中剔除，再乘以覆盖度折算系数（0.6 + 0.4 × 覆盖度）。评级、目标价、财务与情绪均来自公开数据；风险维度由日线本地计算，不做主观填充。</p>
+      ${glossDetailsHTML(['compositeScore', 'coverage'], '综合分和覆盖度是怎么算的？')}
     </details>
   </article>`;
 }
@@ -435,6 +438,10 @@ function renderChartSection(kline) {
       ${chartBody}
     </div>
     ${facts}
+    <div class="chart-gloss">${glossDetailsHTML(
+      ['rangeReturn', 'maxDrawdown', 'volatility', 'trendShape', 'ma', 'macd', 'kdj', 'rsi', 'boll'],
+      '这些数字和图上的线是什么意思？'
+    )}</div>
   </article>`;
 }
 
@@ -956,7 +963,12 @@ function renderFundamentalDeep(f) {
         ? `<ul class="deep-warn">${warns.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`
         : '<p class="inline-note">现金流、应收存货与杠杆均未触发预警阈值。阈值仅基于公开报表，不构成审计意见。</p>'
     }
-    <div class="source-note" style="margin-top:8px">净现比 = 经营现金流 ÷ 归母净利；自由现金流 = 经营现金流 − 购建长期资产；杜邦 = 净利率 × 资产周转率 × 权益乘数；估值分位为近 5 年日频 PE(TTM) / PB 的历史分位。银行 / 保险的经营现金流含存贷款与保费，净现比不宜与工商业直接比较。Altman Z'' = 6.56×营运资本/总资产 + 3.26×留存收益/总资产 + 6.72×EBIT/总资产 + 1.05×账面权益/总负债，取新兴市场非制造业修正版（不含营收/总资产项），<b>仅对非金融企业计算</b>，权重 8% 计入盈利与成长维度。</div>
+    <div class="source-note" style="margin-top:8px">数据来自东方财富数据中心 · 三表 8 个报告期 + 近 5 年估值日频 · 请以正式报告为准</div>
+    ${glossDetailsHTML(
+      ['cashRatio', 'fcf', 'assetQuality', 'dupont', 'altmanZ', 'pePercentile', 'peg'],
+      '这些指标怎么算、怎么看？',
+      '计分口径：净现比（权重 11%）与资产质量（7%）计入「盈利与成长」维度，Altman Z\'\'（8%）仅对非金融企业计算；杜邦拆解只解释 ROE 来源、不重复计分；估值分位与 PEG 目前只展示，不参与打分。银行 / 保险的经营现金流含存贷款与保费，净现比不宜与工商业直接比较。'
+    )}
   </div>`;
 }
 

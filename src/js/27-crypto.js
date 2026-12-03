@@ -73,11 +73,36 @@ const CRYPTO_HOT = ['BTC', 'ETH', 'SOL', 'BNB'];
 const CRYPTO_BOARD_SIZE = 10;
 
 const CRYPTO_DIM_META = [
-  { key: 'trend', name: '趋势与动量', short: '趋势', weight: 25, icon: 'trendUp' },
-  { key: 'liquidity', name: '流动性与规模', short: '流动', weight: 20, icon: 'layers' },
-  { key: 'volatility', name: '波动与回撤', short: '波动', weight: 20, icon: 'activity' },
-  { key: 'derivatives', name: '合约与杠杆', short: '合约', weight: 20, icon: 'pulse' },
-  { key: 'sentiment', name: '情绪与生态', short: '情绪', weight: 15, icon: 'spark' },
+  {
+    key: 'trend', name: '趋势与动量', short: '趋势', weight: 25, icon: 'trendUp',
+    plain: '看币价大方向朝哪走：涨势还在不在、回调有没有守住。',
+    detail: '用均线结构、MACD 与 RSI 判断趋势方向与强度；加密资产 24 小时交易，噪声比股市更大。',
+    terms: ['ma', 'macd', 'rsi'],
+  },
+  {
+    key: 'liquidity', name: '流动性与规模', short: '流动', weight: 20, icon: 'layers',
+    plain: '成交额和市值越大，买卖越不容易滑点，也越难被少量资金操纵。',
+    detail: '24 小时成交额 50% + 换手率 30% + 市值排名 20%。小市值币种即使短期涨得好，进出成本也可能吃掉收益。',
+    terms: ['turnover', 'etfScale'],
+  },
+  {
+    key: 'volatility', name: '波动与回撤', short: '波动', weight: 20, icon: 'activity',
+    plain: '波动和回撤越大，同样的仓位承担的风险越高。',
+    detail: '综合 30 日年化波动、90 日最大回撤与 ATR；加密资产 40%~80% 年化波动属于相对健康区间。',
+    terms: ['volatility', 'maxDrawdown'],
+  },
+  {
+    key: 'derivatives', name: '合约与杠杆', short: '合约', weight: 20, icon: 'pulse',
+    plain: '看合约市场的杠杆挤不挤：费率极端、持仓过高都意味着踩踏风险。',
+    detail: '资金费率 45% + 持仓量/市值 30% + 期现基差 25%，数据来自 Gate，仅覆盖有 U 本位合约的币种。',
+    terms: ['fundingRate', 'openInterest'],
+  },
+  {
+    key: 'sentiment', name: '情绪与生态', short: '情绪', weight: 15, icon: 'spark',
+    plain: '恐慌贪婪指数和链上锁仓规模，反映市场情绪与生态活跃度。',
+    detail: '恐慌贪婪指数 60% + 主链 TVL 30 日变化 40%，情绪按逆向口径使用：极度恐慌偏加分。',
+    terms: ['fearGreed', 'tvl'],
+  },
 ];
 
 /* ---------------- 币种对象与搜索别名 ---------------- */

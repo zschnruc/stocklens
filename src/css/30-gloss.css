@@ -1,0 +1,104 @@
+/* ============================================================
+   指标说明（v2.13）—— 维度一句话 + 可展开的指标小词典
+   目标：非专业读者不看财报术语也能读懂每个分数是怎么来的。
+   ============================================================ */
+
+/* 维度行下方的一句话白话：细线引导，不抢动态数值的注意力 */
+.dim-plain{
+  margin:5px 0 0;
+  padding-left:9px;
+  border-left:2px solid rgba(88,211,195,.3);
+  font-size:10px;
+  line-height:1.6;
+  color:var(--muted);
+}
+html[data-theme="light"] .dim-plain{border-left-color:rgba(28,155,140,.32)}
+
+/* 折叠的词典入口：默认收起，避免整屏文字；问号提示「这里能点」 */
+.gloss-inline{
+  margin-top:8px;
+  border-top:1px dashed var(--line);
+  padding-top:6px;
+}
+.gloss-inline>summary{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  cursor:pointer;
+  list-style:none;
+  font-size:10.5px;
+  line-height:1.4;
+  color:var(--gold);
+  transition:color .15s;
+}
+.gloss-inline>summary::-webkit-details-marker{display:none}
+.gloss-inline>summary::marker{content:""}
+.gloss-inline>summary::before{
+  content:"?";
+  flex:0 0 auto;
+  width:13px;
+  height:13px;
+  border:1px solid currentColor;
+  border-radius:50%;
+  font-family:var(--mono);
+  font-size:8px;
+  line-height:11px;
+  text-align:center;
+  opacity:.8;
+}
+.gloss-inline>summary:hover{color:var(--gold-2)}
+.gloss-inline[open]>summary{color:var(--gold-2);margin-bottom:2px}
+
+.gloss-lead{
+  margin:8px 0 4px;
+  font-size:10.5px;
+  line-height:1.75;
+  color:var(--text-2);
+}
+.gloss-dl{margin:6px 0 2px;display:grid;gap:9px}
+.gloss-item{display:block;min-width:0}
+.gloss-dl dt{
+  font-size:10.5px;
+  font-weight:600;
+  color:var(--text-2);
+  line-height:1.5;
+}
+.gloss-dl dd{
+  margin:1px 0 0;
+  font-size:10.5px;
+  line-height:1.72;
+  color:var(--muted);
+}
+.gloss-dl dd em{
+  display:block;
+  margin-top:2px;
+  font-style:normal;
+  font-size:10px;
+  line-height:1.7;
+  color:var(--faint);
+}
+
+/* 图表卡内的词典横跨两栏，跟在数据事实下方 */
+.chart-gloss{grid-column:1 / -1;margin-top:-4px}
+.chart-gloss .gloss-inline{margin-top:0}
+
+/* 技术维度卡与基本面体检卡里文字略大一号，便于连续阅读 */
+.tech-dim .gloss-inline>summary,
+.fundamental-card .gloss-inline>summary{font-size:11px}
+.tech-dim .gloss-lead,
+.fundamental-card .gloss-lead,
+.tech-dim .gloss-dl dt,
+.fundamental-card .gloss-dl dt{font-size:11px}
+.tech-dim .gloss-dl dd,
+.fundamental-card .gloss-dl dd{font-size:11px}
+.tech-dim .gloss-dl dd em,
+.fundamental-card .gloss-dl dd em{font-size:10.5px}
+
+/* 评分依据里的词典：与上方列表拉开一点层级 */
+.score-explain .gloss-inline{margin-top:9px}
+.tw-page .gloss-inline{max-width:var(--tw-max,100%);margin-top:10px}
+
+@media (max-width:640px){
+  .dim-plain{font-size:10.5px}
+  .gloss-dl dd,.gloss-dl dt{font-size:11px}
+}

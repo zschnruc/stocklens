@@ -6,13 +6,33 @@
    ============================================================ */
 'use strict';
 
-/* 维度元数据：与渲染层共享顺序、名称、图标与最低数据要求 */
+/* 维度元数据：与渲染层共享顺序、名称、图标、最低数据要求与指标释义（v2.13） */
 const TECH_DIMS = [
-  { key: 'trend', name: '趋势结构', short: '趋势', icon: 'trendUp', min: 60, desc: '均线排列与价格位置关系' },
-  { key: 'momentum', name: '动量指标', short: '动量', icon: 'activity', min: 35, desc: 'MACD 与 RSI 的方向与强弱' },
-  { key: 'oscillator', name: '随机指标', short: '随机', icon: 'pulse', min: 15, desc: 'KDJ 的超买超卖与交叉状态' },
-  { key: 'volatility', name: '波动通道', short: '波动', icon: 'layers', min: 25, desc: '布林带位置、带宽与突破状态' },
-  { key: 'volume', name: '量价关系', short: '量价', icon: 'chart', min: 25, desc: '量能配合与 OBV 资金动能' },
+  {
+    key: 'trend', name: '趋势结构', short: '趋势', icon: 'trendUp', min: 60,
+    desc: '均线排列与价格位置关系', terms: ['ma'],
+    plain: '均线向上发散、价格站在均线上方，说明这段时间买入的人普遍是赚的，趋势偏强；反过来则偏弱。',
+  },
+  {
+    key: 'momentum', name: '动量指标', short: '动量', icon: 'activity', min: 35,
+    desc: 'MACD 与 RSI 的方向与强弱', terms: ['macd', 'rsi'],
+    plain: 'MACD 看中期方向有没有转强，RSI 看短线是不是过热或过冷；两者同向时信号更可靠，背离时要打折扣。',
+  },
+  {
+    key: 'oscillator', name: '随机指标', short: '随机', icon: 'pulse', min: 15,
+    desc: 'KDJ 的超买超卖与交叉状态', terms: ['kdj'],
+    plain: 'KDJ 只适合判断短线：低位金叉偏多、高位死叉偏空；单边趋势里它会反复钝化，不能单看它做反向。',
+  },
+  {
+    key: 'volatility', name: '波动通道', short: '波动', icon: 'layers', min: 25,
+    desc: '布林带位置、带宽与突破状态', terms: ['boll'],
+    plain: '价格贴着上轨走代表强势，但带宽快速放大时要小心过热；带宽收窄往往意味着即将变盘。',
+  },
+  {
+    key: 'volume', name: '量价关系', short: '量价', icon: 'chart', min: 25,
+    desc: '量能配合与 OBV 资金动能', terms: ['obv', 'volumeRatio'],
+    plain: '涨的时候放量、跌的时候缩量是健康的量价配合；反过来则说明上涨没人接、下跌有人抛。',
+  },
 ];
 
 /* 信号方向：bullish 偏多 / bearish 偏空 / neutral 中性 / unavailable 不可用 */

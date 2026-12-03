@@ -139,6 +139,7 @@ function renderEtfFactorCard(score) {
             ? `<ul>${d.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`
             : `<p>${esc(d.note)}，该维度不计入综合分。</p>`
         }
+        ${dimGlossHTML(d)}
       </div>`
     )
     .join('');
@@ -153,6 +154,7 @@ function renderEtfFactorCard(score) {
       <summary>评分依据 <span>数据覆盖 ${score.coverage}% · ${score.missing.length ? `缺失 ${esc(score.missing.join('、'))}` : '五维齐全'}</span></summary>
       <div class="explain-grid">${explain}</div>
       <p class="inline-note">综合分 = 可用维度加权平均（${weightLine}），缺失维度从权重中剔除并施加覆盖惩罚。ETF 无个股研报与财务，行业景气以行业研报代理，仅作研究整理。</p>
+      ${glossDetailsHTML(['compositeScore', 'coverage'], '综合分和覆盖度是怎么算的？')}
     </details>
   </article>`;
 }

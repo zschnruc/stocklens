@@ -56,6 +56,11 @@ function etfScreenerPageHTML() {
     <div class="source-note screener-disclaimer">
       候选池：东方财富沪深场内基金（b:MK0021）成交额排行。评分口径与 ETF 研判页一致：技术 28% · 规模流动性 22% · 行业景气 20% · 量能换手 15% · 舆情 15%（缺失维度从权重剔除并施加覆盖惩罚）。高分仅代表公开数据在该口径下的相对优势，不构成投资建议。
     </div>
+    ${glossDetailsHTML(
+      ['compositeScore', 'coverage', 'etfScale', 'industryProsperity'],
+      '这几个指标是怎么算的？',
+      'ETF 没有财报与个股研报，所以不评盈利与估值；规模与流动性决定买卖成本，行业景气用行业研报与指数表现代理。覆盖不足的标的分数已按覆盖度折算，不宜与满覆盖标的直接横比。'
+    )}
   </div>`;
 }
 

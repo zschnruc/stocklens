@@ -99,6 +99,7 @@ function techDimCard(dim) {
     ${head}
     <div class="tech-dim-signal">${techSignalBadge(dim)}<span>${esc(dim.note || '')}</span></div>
     <ul class="tech-details">${details}</ul>
+    ${glossDetailsHTML(dim.terms, '这个指标怎么看？', dim.plain || '')}
   </article>`;
 }
 

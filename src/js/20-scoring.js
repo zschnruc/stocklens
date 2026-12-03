@@ -3,13 +3,40 @@
    ============================================================ */
 'use strict';
 
+/* v2.13：每个维度带 plain（一句话白话）/ detail（怎么算）/ terms（对应指标，查 METRIC_GLOSS）
+   渲染层直接用，个股 / ETF / 加密三套维度共用同一套「说明」组件，文案集中维护。 */
 const DIM_META = [
-  { key: 'reports', name: '研报与机构评级', short: '研报', weight: 26, icon: 'book' },
-  { key: 'financial', name: '盈利与成长', short: '盈利', weight: 22, icon: 'trendUp' },
-  { key: 'technical', name: '技术面动量', short: '技术', weight: 20, icon: 'activity' },
-  { key: 'news', name: '新闻舆情', short: '舆情', weight: 17, icon: 'news' },
+  {
+    key: 'reports', name: '研报与机构评级', short: '研报', weight: 26, icon: 'book',
+    plain: '券商给这只股票的评级和目标价，用来看机构是变乐观还是变谨慎。',
+    detail: '统计近 90 天研报的目标价相对现价的空间、买入/增持占比、评级上调与下调家数，以及今年/明年的预期 EPS。覆盖机构越多，信号越可靠。',
+    terms: ['targetPrice', 'rating', 'ratingRevision', 'consensusEps'],
+  },
+  {
+    key: 'financial', name: '盈利与成长', short: '盈利', weight: 22, icon: 'trendUp',
+    plain: '公司赚不赚钱、是不是越赚越多、利润里有多少变成了真现金。',
+    detail: '营收与净利同比、ROE、净现比、应收存货增速、Altman Z\'\'（仅非金融）按权重合成；银行、保险不计算 Z\'\'，权重自动归一化。',
+    terms: ['revYoY', 'profitYoY', 'roe', 'cashRatio', 'assetQuality', 'altmanZ'],
+  },
+  {
+    key: 'technical', name: '技术面动量', short: '技术', weight: 20, icon: 'activity',
+    plain: '只看股价自己走得强不强：趋势朝哪边、涨得快不快、有没有量配合。',
+    detail: '用 20/60/120 日涨幅、均线形态、MACD 与量能打分。不含估值与基本面，也不含回撤（回撤归「风险调整收益」维度，避免重复扣分）。',
+    terms: ['rangeReturn', 'ma', 'macd', 'volumeRatio'],
+  },
+  {
+    key: 'news', name: '新闻舆情', short: '舆情', weight: 17, icon: 'news',
+    plain: '数一数最近新闻里好话多还是坏话多，反映短期市场情绪。',
+    detail: '按标题与摘要命中正面/负面关键词计数，再结合条数折算；读不懂反讽、否定与语境，只能当粗略的情绪温度计。',
+    terms: ['sentimentKeyword'],
+  },
   /* FR-22：风险调整收益独立成维，与技术面动量正交；回撤扣分已从技术面剥离，避免重复计价 */
-  { key: 'risk', name: '风险调整收益', short: '风险', weight: 15, icon: 'shield' },
+  {
+    key: 'risk', name: '风险调整收益', short: '风险', weight: 15, icon: 'shield',
+    plain: '看涨得稳不稳：同样涨 20%，中间上蹿下跳越少、回撤越浅，得分越高。',
+    detail: '用近一年日线计算年化波动、下行波动、最大回撤与卡玛比率，再按 30%/30%/40% 合成；与技术面分开计分。',
+    terms: ['volatility', 'downside', 'maxDrawdown', 'calmar', 'sharpe'],
+  },
 ];
 
 const SENTIMENT_POS = [

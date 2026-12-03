@@ -56,6 +56,10 @@ function timingWorkbenchPageHTML() {
     <div class="source-note tw-disclaimer">
       口径：单周期状态 40% + 跨周期共振 60%，缺维按覆盖度折算；仅日 / 周 / 月三周期齐全者可比，低覆盖一律观望待确认。操作观点为基于历史价格的机械化分档（≥78 买入 / ≥62 增持 / 38–61 持有 / ≤38 减持 / ≤22 卖出），仅供自用参考，不含收益承诺或目标价，不构成投资建议。市场有风险，投资需谨慎。
     </div>
+    ${glossDetailsHTML(
+      ['timingStage', 'timingResonance', 'timingView', 'timingEvent'],
+      '表里的「阶段 / 共振 / 操作观点」分别是什么意思？'
+    )}
   </div>`;
 }
 

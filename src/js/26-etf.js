@@ -8,11 +8,36 @@
 'use strict';
 
 const ETF_DIM_META = [
-  { key: 'technical', name: '技术动量', short: '技术', weight: 28, icon: 'activity' },
-  { key: 'scale', name: '规模与流动性', short: '规模', weight: 22, icon: 'layers' },
-  { key: 'industry', name: '行业景气度', short: '行业', weight: 20, icon: 'building' },
-  { key: 'capital', name: '量能与换手', short: '量能', weight: 15, icon: 'pulse' },
-  { key: 'news', name: '新闻舆情', short: '舆情', weight: 15, icon: 'news' },
+  {
+    key: 'technical', name: '技术动量', short: '技术', weight: 28, icon: 'activity',
+    plain: '看这只 ETF 跟踪的指数，最近趋势顺不顺、涨势有没有延续。',
+    detail: '用跟踪指数的均线结构、MACD 与阶段涨幅打分；ETF 本身不做基本面判断。',
+    terms: ['ma', 'macd', 'rangeReturn'],
+  },
+  {
+    key: 'scale', name: '规模与流动性', short: '规模', weight: 22, icon: 'layers',
+    plain: '规模大、成交活跃的 ETF 更好买卖，也不容易被少量资金打出折溢价。',
+    detail: '规模看资产净值，流动性看日成交额，按 55:45 合成。规模过小有清盘风险，成交过少会抬高买卖冲击成本。',
+    terms: ['etfScale', 'turnover'],
+  },
+  {
+    key: 'industry', name: '行业景气度', short: '行业', weight: 20, icon: 'building',
+    plain: '这只 ETF 代表的行业，最近生意好不好、机构预期怎么样。',
+    detail: '以行业研报的数量与评级为代理指标，辅以行业指数阶段表现。这是行业层面的判断，不针对单只成分股。',
+    terms: ['industryProsperity'],
+  },
+  {
+    key: 'capital', name: '量能与换手', short: '量能', weight: 15, icon: 'pulse',
+    plain: '看有没有资金在持续买：放量上涨比缩量上涨更可信。',
+    detail: '量比 60% + 换手代理 40%；ETF 的资金净流入字段多数为空，因此不纳入评分。',
+    terms: ['volumeRatio', 'turnover'],
+  },
+  {
+    key: 'news', name: '新闻舆情', short: '舆情', weight: 15, icon: 'news',
+    plain: '数一数最近新闻里好话多还是坏话多，反映短期市场情绪。',
+    detail: '按标题与摘要命中正面/负面关键词计数，读不懂反讽与否定，只能当粗略的情绪温度计。',
+    terms: ['sentimentKeyword'],
+  },
 ];
 
 const ETF_BOARD_SIZE = 10;

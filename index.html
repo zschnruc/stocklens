@@ -1739,6 +1739,113 @@ html[data-theme="light"] .modal-backdrop{background:rgba(30,36,48,.38)}
 .vendor-note .ico{flex:0 0 auto;width:15px;height:15px;margin-top:2px;color:var(--gold)}
 .modal-actions{display:flex;justify-content:flex-end;gap:10px;padding-top:2px}
 
+
+/* ===== css/30-gloss.css ===== */
+/* ============================================================
+   指标说明（v2.13）—— 维度一句话 + 可展开的指标小词典
+   目标：非专业读者不看财报术语也能读懂每个分数是怎么来的。
+   ============================================================ */
+
+/* 维度行下方的一句话白话：细线引导，不抢动态数值的注意力 */
+.dim-plain{
+  margin:5px 0 0;
+  padding-left:9px;
+  border-left:2px solid rgba(88,211,195,.3);
+  font-size:10px;
+  line-height:1.6;
+  color:var(--muted);
+}
+html[data-theme="light"] .dim-plain{border-left-color:rgba(28,155,140,.32)}
+
+/* 折叠的词典入口：默认收起，避免整屏文字；问号提示「这里能点」 */
+.gloss-inline{
+  margin-top:8px;
+  border-top:1px dashed var(--line);
+  padding-top:6px;
+}
+.gloss-inline>summary{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  cursor:pointer;
+  list-style:none;
+  font-size:10.5px;
+  line-height:1.4;
+  color:var(--gold);
+  transition:color .15s;
+}
+.gloss-inline>summary::-webkit-details-marker{display:none}
+.gloss-inline>summary::marker{content:""}
+.gloss-inline>summary::before{
+  content:"?";
+  flex:0 0 auto;
+  width:13px;
+  height:13px;
+  border:1px solid currentColor;
+  border-radius:50%;
+  font-family:var(--mono);
+  font-size:8px;
+  line-height:11px;
+  text-align:center;
+  opacity:.8;
+}
+.gloss-inline>summary:hover{color:var(--gold-2)}
+.gloss-inline[open]>summary{color:var(--gold-2);margin-bottom:2px}
+
+.gloss-lead{
+  margin:8px 0 4px;
+  font-size:10.5px;
+  line-height:1.75;
+  color:var(--text-2);
+}
+.gloss-dl{margin:6px 0 2px;display:grid;gap:9px}
+.gloss-item{display:block;min-width:0}
+.gloss-dl dt{
+  font-size:10.5px;
+  font-weight:600;
+  color:var(--text-2);
+  line-height:1.5;
+}
+.gloss-dl dd{
+  margin:1px 0 0;
+  font-size:10.5px;
+  line-height:1.72;
+  color:var(--muted);
+}
+.gloss-dl dd em{
+  display:block;
+  margin-top:2px;
+  font-style:normal;
+  font-size:10px;
+  line-height:1.7;
+  color:var(--faint);
+}
+
+/* 图表卡内的词典横跨两栏，跟在数据事实下方 */
+.chart-gloss{grid-column:1 / -1;margin-top:-4px}
+.chart-gloss .gloss-inline{margin-top:0}
+
+/* 技术维度卡与基本面体检卡里文字略大一号，便于连续阅读 */
+.tech-dim .gloss-inline>summary,
+.fundamental-card .gloss-inline>summary{font-size:11px}
+.tech-dim .gloss-lead,
+.fundamental-card .gloss-lead,
+.tech-dim .gloss-dl dt,
+.fundamental-card .gloss-dl dt{font-size:11px}
+.tech-dim .gloss-dl dd,
+.fundamental-card .gloss-dl dd{font-size:11px}
+.tech-dim .gloss-dl dd em,
+.fundamental-card .gloss-dl dd em{font-size:10.5px}
+
+/* 评分依据里的词典：与上方列表拉开一点层级 */
+.score-explain .gloss-inline{margin-top:9px}
+.tw-page .gloss-inline{max-width:var(--tw-max,100%);margin-top:10px}
+
+@media (max-width:640px){
+  .dim-plain{font-size:10.5px}
+  .gloss-dl dd,.gloss-dl dt{font-size:11px}
+}
+
 </style>
 </head>
 <body>
@@ -1800,7 +1907,7 @@ html[data-theme="light"] .modal-backdrop{background:rgba(30,36,48,.38)}
     </div>
     <div class="footer-meta">
       <p>数据来源：腾讯财经 · 东方财富 · 新浪财经公开接口</p>
-      <p>研值 StockLens v2.12.0 · 构建于 2026/12/3 22:12:51</p>
+      <p>研值 StockLens v2.13.0 · 构建于 2026/12/3 22:29:25</p>
       <p>本工具仅供研究学习，评分不构成投资建议。市场有风险，投资需谨慎。</p>
     </div>
   </div>
@@ -2265,6 +2372,283 @@ function svgIcon(name) {
 }
 function ico(name, cls = '') {
   return `<span class="ico ${cls}">${svgIcon(name)}</span>`;
+}
+
+
+/* ===== js/05-glossary.js ===== */
+/* ============================================================
+   指标小词典 —— 给非专业读者的口径说明（v2.13）
+   写作原则：
+   1. 每个词先讲「它到底在说什么」，不堆公式；
+   2. 再讲「怎么算 / 看到什么算好」，必要时才给公式；
+   3. 最后提示「别误读成什么」，避免把指标当结论。
+   渲染层只消费 METRIC_GLOSS，改文案不必动业务代码。
+   ============================================================ */
+'use strict';
+
+const METRIC_GLOSS = {
+  /* ---------- 研报与机构观点 ---------- */
+  targetPrice: {
+    term: '目标价',
+    plain: '券商分析师认为这只股票未来 6~12 个月「值多少钱」，是他们给出的合理价。',
+    detail: '一般取近 90 天研报目标价的中位数；目标价高于现价越多，说明机构认为空间越大。注意卖方研报天然偏乐观，目标价很少低于现价。',
+  },
+  rating: {
+    term: '机构评级',
+    plain: '券商给这只股票打的推荐等级：买入 / 增持 / 中性 / 减持。',
+    detail: '看的是买入与增持合计占多少家。A 股「增持」基本等于「推荐」，所以 80% 以上给出买入/增持属于常态，参考价值在于变化而非绝对比例。',
+  },
+  ratingRevision: {
+    term: '评级修正（预期差）',
+    plain: '最近券商是在把评级往上调，还是往下调。',
+    detail: '对比同一家机构前后两次评级，统计上调家数减下调家数。上调多于下调说明市场预期正在被抬高；这就是常说的「预期差」——最新预期与原先预期的差距。',
+  },
+  consensusEps: {
+    term: '一致预期 EPS',
+    plain: '多家机构对今年、明年「每股能赚多少钱」的预测中位数。',
+    detail: 'EPS = 净利润 ÷ 总股本。预期 EPS 上调，说明机构在调高盈利预测；同样股价下 EPS 越高，对应的市盈率越低。',
+  },
+
+  /* ---------- 盈利与成长 ---------- */
+  revYoY: {
+    term: '营收同比',
+    plain: '今年这段时间的营业收入，比去年同期多了还是少了。',
+    detail: '同比（YoY）=（本期 − 去年同期）÷ 去年同期。看的是生意规模有没有变大；连续两个季度回升，比单季跳增更可信。',
+  },
+  profitYoY: {
+    term: '净利同比',
+    plain: '归属于母公司股东的净利润，比去年同期增长多少。',
+    detail: '比营收更贴近股东实际回报，但容易受一次性收益（卖资产、政府补助、投资收益）扭曲，最好和营收增速一起看：营收不增、净利大增，多半不是主业改善。',
+  },
+  roe: {
+    term: 'ROE（净资产收益率）',
+    plain: '公司拿股东的钱，一年能赚回百分之几。',
+    detail: 'ROE = 归母净利 ÷ 净资产。长期维持 15% 以上通常算优秀；但高 ROE 也可能来自高杠杆，需要看杜邦拆解确认来源。',
+  },
+  cashRatio: {
+    term: '净现比',
+    plain: '账面上赚的利润，有多少真的收回了现金。',
+    detail: '净现比 = 经营活动现金流 ÷ 归母净利。大于 1 说明利润基本变成了现金；长期低于 0.6 要警惕「纸面利润」——钱压在应收账款或存货里。银行、保险的经营现金流含存贷款与保费，不能和工商业直接比。',
+  },
+  fcf: {
+    term: '自由现金流（FCF）',
+    plain: '经营赚来的现金，扣掉必须投入的买设备、建厂的钱，剩下能自由支配的部分。',
+    detail: 'FCF = 经营活动现金流 − 购建固定资产等长期资产支付的现金。长期为负说明扩张靠外部输血；为正才有能力分红、回购或还债。',
+  },
+  assetQuality: {
+    term: '资产质量（应收 / 存货）',
+    plain: '货卖出去了但钱还没收回来（应收），或者货堆在仓库里（存货），这两项是不是涨得比收入还快。',
+    detail: '对比应收、存货的同比增速与营收同比增速，并设重要性门槛（应收占营收 ≥3%、存货 ≥5% 才判断），避免小基数造成假信号。应收增速长期大幅高于营收，可能是放宽信用换收入；存货增速远高于营收，可能是滞销。',
+  },
+  altmanZ: {
+    term: 'Altman Z\'\'（财务困境分）',
+    plain: '用几项财务数据合成的一个「破产风险打分」，分数越低越危险。',
+    detail: 'Z\'\' = 6.56×营运资本/总资产 + 3.26×留存收益/总资产 + 6.72×EBIT/总资产 + 1.05×账面权益/总负债。≥2.6 安全区，1.1~2.6 灰色区，<1.1 困境区。仅对非金融企业、按最近年报计算；重资产高杠杆行业（汽车、航空、地产、建筑）天然偏低，要和同业比，不要跨行业横比。',
+  },
+  dupont: {
+    term: '杜邦拆解',
+    plain: '把 ROE 拆成三块，看公司到底是靠赚钱能力强、周转快，还是靠借钱多。',
+    detail: 'ROE = 净利率 × 资产周转率 × 权益乘数。净利率驱动靠产品溢价，周转驱动靠效率，杠杆驱动靠负债——同样是 20% 的 ROE，杠杆驱动的质量明显更差。本项只解释来源，不重复计分。',
+  },
+
+  /* ---------- 估值 ---------- */
+  pePercentile: {
+    term: '估值分位',
+    plain: '现在的市盈率，放在过去 5 年里算贵还是便宜。',
+    detail: '把近 5 年每个交易日的 PE(TTM) 排序，看当前值排在百分之几的位置。20% 表示比过去 80% 的时间都便宜。低分位不等于会涨——盈利下滑时 PE 也会被动变低（所谓「价值陷阱」）。',
+  },
+  peg: {
+    term: 'PEG',
+    plain: '把市盈率和利润增速放在一起比：增速快，估值高一点也算合理。',
+    detail: 'PEG = 市盈率 ÷ 净利增速（百分数）。常以 1 为界：小于 1 表示增长能消化估值。增速接近 0 或为负时 PEG 没有意义，本系统会直接留空，不硬凑数字。',
+  },
+
+  /* ---------- 风险 ---------- */
+  rangeReturn: {
+    term: '区间涨跌',
+    plain: '最近 20 / 60 / 120 个交易日，股价累计涨了或跌了多少。',
+    detail: '用区间首尾收盘价计算，未扣分红。20 日看短线情绪，60 日看一个季度，120 日看半年趋势。',
+  },
+  volatility: {
+    term: '年化波动率',
+    plain: '股价每天上蹿下跳的剧烈程度，换算成一年的尺度。',
+    detail: '对日收益率求标准差再乘 √252（一年约 252 个交易日）。数值越大说明波动越剧烈。A 股个股常见 25%~45%，超过 60% 属于高波动。波动大不代表一定亏钱，但同样的仓位，心理压力和回撤风险更高。',
+  },
+  downside: {
+    term: '下行波动',
+    plain: '只统计下跌那几天的波动，专门衡量「跌起来有多猛」。',
+    detail: '只把负收益计入标准差。上涨时的大涨不算风险，所以下行波动比总波动更贴近真实痛感；它低于年化波动是正常的。',
+  },
+  maxDrawdown: {
+    term: '最大回撤',
+    plain: '从阶段最高点跌到最低点，最多亏过多少。',
+    detail: '在区间内滚动计算「当前价 ÷ 之前最高价 − 1」的最小值。它回答的是「最倒霉的时候买进去要扛多深」，是仓位管理最该看的数字之一。',
+  },
+  calmar: {
+    term: '卡玛比率',
+    plain: '每承受 1% 的最大回撤，能换来多少年化收益。',
+    detail: '卡玛 = 年化收益 ÷ 最大回撤（取绝对值）。数值越高越划算，大于 1 说明收益盖过回撤。它对回撤特别敏感，适合衡量「涨得稳不稳」。',
+  },
+  sharpe: {
+    term: '夏普比率',
+    plain: '每承担一份波动，能拿到多少超额收益。',
+    detail: '夏普 =（年化收益 − 无风险利率）÷ 年化波动。本系统把无风险利率近似为 0，所以是简化口径，只用于横向比较，不宜和其他平台的数值直接对照。',
+  },
+
+  /* ---------- 技术与量价 ---------- */
+  ma: {
+    term: '均线（MA5 / 20 / 60）',
+    plain: '过去 5 / 20 / 60 天收盘价的平均线，代表这段时间买入者的平均成本。',
+    detail: '价格在 MA20 上方，说明近一个月买入的人平均是赚的，持股心态较稳；MA5 > MA20 > MA60 依次向上叫「多头排列」，反之叫「空头排列」。均线是滞后指标，拐头总比价格晚。',
+  },
+  macd: {
+    term: 'MACD',
+    plain: '用两条快慢均线的差，判断中期动能是在增强还是衰减。',
+    detail: 'DIF = 快线 − 慢线（12 日与 26 日指数均线），DEA = DIF 的 9 日均线，柱状图 = DIF − DEA。DIF 上穿 DEA 叫金叉（转强），下穿叫死叉（转弱）；在零轴上方运行代表中期偏强。震荡行情里假信号多。',
+  },
+  rsi: {
+    term: 'RSI（相对强弱）',
+    plain: '一段时间里，上涨的力量占了总波动的百分之几。',
+    detail: '常用 6 日与 12 日。RSI6 ≥80 属于超买（短线过热），≤20 属于超卖（可能反弹）。强趋势中 RSI 会长时间钝化在高位或低位，不能单看它做反向。',
+  },
+  kdj: {
+    term: 'KDJ（随机指标）',
+    plain: '看收盘价在最近一段时间的高低区间里处于什么位置，判断短线强弱。',
+    detail: 'K 上穿 D 为金叉（转强），下穿为死叉（转弱）；K>80 或 J>100 为超买，K<20 或 J<0 为超卖。它对短线极敏感，趋势行情中容易反复打脸。',
+  },
+  boll: {
+    term: '布林带（BOLL）',
+    plain: '在均线上下各画一条「正常波动范围」的边界，看价格贴着上轨还是下轨走。',
+    detail: '中轨是 MA20，上下轨是中轨 ± 2 倍标准差。%B 表示价格在通道里的位置（0 下轨、100% 上轨）。带宽收窄说明波动压缩、可能变盘；带宽快速放大说明趋势在加速。',
+  },
+  obv: {
+    term: 'OBV（能量潮）',
+    plain: '涨的那天加上成交量、跌的那天减掉成交量，累加起来看资金是进还是出。',
+    detail: 'OBV 上行而股价横盘，常被解读为资金在悄悄吸筹；OBV 下行而股价上涨，则提示上涨缺乏成交量支撑。它只反映量价方向，不区分大单小单。',
+  },
+  volumeRatio: {
+    term: '量比',
+    plain: '最近 5 天的平均成交量，是最近 20 天平均量的几倍。',
+    detail: '大于 1.2 算放量，小于 0.8 算缩量。放量上涨说明有资金愿意追；放量下跌说明有人在抛。单日异常量可能是大宗交易或指数调整，需要看连续性。',
+  },
+  turnover: {
+    term: '换手率',
+    plain: '一段时间里成交了多少份额，反映交易有多活跃。',
+    detail: '换手率 = 成交量 ÷ 流通份额。适度换手说明流动性好；短期换手过高（如超过 50%）多半是投机资金博弈，波动会更剧烈。',
+  },
+  trendShape: {
+    term: '均线形态',
+    plain: '几条均线是排成一列向上、排成一列向下，还是缠在一起。',
+    detail: '多头排列（价格 > MA5 > MA10 > MA20 > MA60）代表趋势顺畅；空头排列相反；纠缠说明没有方向，此时技术信号可靠性下降。',
+  },
+
+  /* ---------- 情绪与 ETF / 加密 ---------- */
+  sentimentKeyword: {
+    term: '关键词情绪分',
+    plain: '数一数最近新闻标题里，好词多还是坏词多。',
+    detail: '用正面词表（增长、中标、回购等）与负面词表（亏损、减持、立案等）逐条命中计数，再按条数与正负比例折算成 0~100。它读不懂反讽、否定和上下文，只能当粗略的情绪温度计，新闻情绪也不等于股价方向。',
+  },
+  etfScale: {
+    term: '规模与成交额',
+    plain: '这只 ETF 有多大、每天成交多少钱。',
+    detail: '规模看资产净值，成交额看当天成交金额。规模太小（如低于 2 亿）有清盘和流动性风险；成交额太低时，买卖几十万就可能把价格打出折溢价。',
+  },
+  industryProsperity: {
+    term: '行业景气度',
+    plain: '这只 ETF 所代表的行业，最近生意好不好、机构怎么看。',
+    detail: '用行业研报的数量与评级、以及行业指数的阶段表现做代理指标。它是「行业层面」的判断，不针对某只成分股。',
+  },
+  fundingRate: {
+    term: '资金费率',
+    plain: '永续合约里，做多的人付给做空的人（或反过来）的费用。',
+    detail: '通常每 8 小时结算一次。费率为正说明多头拥挤、愿意付钱维持仓位；极端正值往往对应短期过热，负值则说明空头拥挤。本系统按逆向情绪使用：极端正费率扣分，负费率小幅加分。',
+  },
+  openInterest: {
+    term: '持仓量（OI）',
+    plain: '市场上还没平掉的合约有多少，代表杠杆资金的规模。',
+    detail: '持仓量 ÷ 市值越高，说明杠杆越重。价格上涨同时持仓大增，往往是杠杆推动，一旦反向容易连环爆仓。',
+  },
+  fearGreed: {
+    term: '恐慌贪婪指数',
+    plain: '0~100 的市场情绪温度计：越低越恐慌，越高越贪婪。',
+    detail: '综合波动、成交量、社交媒体等维度计算。本系统按逆向参考：极度恐慌时偏加分，极度贪婪时偏扣分。情绪极值可以持续很久，不是择时信号。',
+  },
+  tvl: {
+    term: 'TVL（锁仓量）',
+    plain: '锁在这个区块链生态的协议里的资产总价值。',
+    detail: 'TVL 上升通常说明生态里的资金和活动在增加。但它会受币价本身涨跌影响，币价大跌时 TVL 也会被动缩水，需结合币价看。',
+  },
+
+  /* ---------- 评分口径 ---------- */
+  compositeScore: {
+    term: '综合分',
+    plain: '把各维度得分按权重加权平均，得到的一个 0~100 的总分。',
+    detail: '只对「拿到了数据」的维度加权，缺失维度的权重按比例分给其他维度；再乘覆盖度折算系数。60 分附近大致对应中性，80 分以上属于多项共振偏强。它是相对刻度，不是涨跌概率。',
+  },
+  coverage: {
+    term: '权重覆盖度',
+    plain: '五个维度里，有多少权重真的拿到了数据。',
+    detail: '数据齐全是 100%。缺维度时分数不会被硬凑成 0，而是把剩余维度归一化后再乘（0.6 + 0.4 × 覆盖度）折算，所以覆盖度越低，总分越向 60 分收敛——这是保守处理，不是惩罚。',
+  },
+
+  /* ---------- 择时工作台 ---------- */
+  timingStage: {
+    term: '阶段',
+    plain: '把当前走势归成三类：趋势延续、动能转换、震荡整理。',
+    detail: '由均线结构、MACD 与波动状态共同判定。趋势延续代表方向明确；动能转换代表可能变盘；震荡整理代表没有方向，此时任何方向的信号都要打折看。',
+  },
+  timingResonance: {
+    term: '跨周期共振',
+    plain: '日线、周线、月线是不是在说同一件事。',
+    detail: '三个周期方向一致叫共振，一致度越高越可靠；日线看多但周月看空属于分歧，通常意味着只是反弹。缺周期的标的按覆盖度折算，并排在满覆盖之后。',
+  },
+  timingView: {
+    term: '操作观点',
+    plain: '按固定规则把状态分翻译成「买入 / 增持 / 持有 / 减持 / 卖出」五档。',
+    detail: '分档阈值固定（≥78 买入 / ≥62 增持 / 38~61 持有 / ≤38 减持 / ≤22 卖出），不掺主观判断。它是机械化分档，不含收益承诺，也不构成投资建议。',
+  },
+  timingEvent: {
+    term: '信号事件',
+    plain: '最近发生的技术事件，比如 MACD 金叉、KDJ 死叉、突破布林上轨。',
+    detail: '按「距今多少根 K 线」排序，越近越值得关注。事件只是提示「发生了什么」，不判断该不该买。',
+  },
+};
+
+/* 取词条：未知 key 返回 null，渲染层据此跳过，避免出现空壳 */
+function glossOf(key) {
+  return METRIC_GLOSS[key] || null;
+}
+
+/* 词条列表：先一句话，再补充口径；没有补充时只渲染一句话 */
+function glossTermsHTML(keys) {
+  const list = (Array.isArray(keys) ? keys : []).map(glossOf).filter(Boolean);
+  if (!list.length) return '';
+  return `<dl class="gloss-dl">${list
+    .map(
+      (t) => `<div class="gloss-item"><dt>${esc(t.term)}</dt><dd>${esc(t.plain)}${
+        t.detail ? `<em>${esc(t.detail)}</em>` : ''
+      }</dd></div>`
+    )
+    .join('')}</dl>`;
+}
+
+/* 折叠块：默认收起，标题用大白话，点开才展开细则，避免页面一屏全是文字 */
+function glossDetailsHTML(keys, label = '这些指标怎么看？', lead = '') {
+  const body = glossTermsHTML(keys);
+  if (!body && !lead) return '';
+  return `<details class="gloss-inline">
+    <summary>${esc(label)}</summary>
+    ${lead ? `<p class="gloss-lead">${esc(lead)}</p>` : ''}
+    ${body}
+  </details>`;
+}
+
+/* 维度词条：把元数据里的 detail 与 terms 合成一个折叠块，个股 / ETF / 加密共用 */
+function dimGlossHTML(meta) {
+  if (!meta) return '';
+  const terms = Array.isArray(meta.terms) ? meta.terms : [];
+  if (!meta.detail && !terms.length) return '';
+  return glossDetailsHTML(terms, '这个维度怎么算、指标怎么读', meta.detail || '');
 }
 
 
@@ -4202,13 +4586,40 @@ async function getPeerReports(peer) {
    ============================================================ */
 'use strict';
 
+/* v2.13：每个维度带 plain（一句话白话）/ detail（怎么算）/ terms（对应指标，查 METRIC_GLOSS）
+   渲染层直接用，个股 / ETF / 加密三套维度共用同一套「说明」组件，文案集中维护。 */
 const DIM_META = [
-  { key: 'reports', name: '研报与机构评级', short: '研报', weight: 26, icon: 'book' },
-  { key: 'financial', name: '盈利与成长', short: '盈利', weight: 22, icon: 'trendUp' },
-  { key: 'technical', name: '技术面动量', short: '技术', weight: 20, icon: 'activity' },
-  { key: 'news', name: '新闻舆情', short: '舆情', weight: 17, icon: 'news' },
+  {
+    key: 'reports', name: '研报与机构评级', short: '研报', weight: 26, icon: 'book',
+    plain: '券商给这只股票的评级和目标价，用来看机构是变乐观还是变谨慎。',
+    detail: '统计近 90 天研报的目标价相对现价的空间、买入/增持占比、评级上调与下调家数，以及今年/明年的预期 EPS。覆盖机构越多，信号越可靠。',
+    terms: ['targetPrice', 'rating', 'ratingRevision', 'consensusEps'],
+  },
+  {
+    key: 'financial', name: '盈利与成长', short: '盈利', weight: 22, icon: 'trendUp',
+    plain: '公司赚不赚钱、是不是越赚越多、利润里有多少变成了真现金。',
+    detail: '营收与净利同比、ROE、净现比、应收存货增速、Altman Z\'\'（仅非金融）按权重合成；银行、保险不计算 Z\'\'，权重自动归一化。',
+    terms: ['revYoY', 'profitYoY', 'roe', 'cashRatio', 'assetQuality', 'altmanZ'],
+  },
+  {
+    key: 'technical', name: '技术面动量', short: '技术', weight: 20, icon: 'activity',
+    plain: '只看股价自己走得强不强：趋势朝哪边、涨得快不快、有没有量配合。',
+    detail: '用 20/60/120 日涨幅、均线形态、MACD 与量能打分。不含估值与基本面，也不含回撤（回撤归「风险调整收益」维度，避免重复扣分）。',
+    terms: ['rangeReturn', 'ma', 'macd', 'volumeRatio'],
+  },
+  {
+    key: 'news', name: '新闻舆情', short: '舆情', weight: 17, icon: 'news',
+    plain: '数一数最近新闻里好话多还是坏话多，反映短期市场情绪。',
+    detail: '按标题与摘要命中正面/负面关键词计数，再结合条数折算；读不懂反讽、否定与语境，只能当粗略的情绪温度计。',
+    terms: ['sentimentKeyword'],
+  },
   /* FR-22：风险调整收益独立成维，与技术面动量正交；回撤扣分已从技术面剥离，避免重复计价 */
-  { key: 'risk', name: '风险调整收益', short: '风险', weight: 15, icon: 'shield' },
+  {
+    key: 'risk', name: '风险调整收益', short: '风险', weight: 15, icon: 'shield',
+    plain: '看涨得稳不稳：同样涨 20%，中间上蹿下跳越少、回撤越浅，得分越高。',
+    detail: '用近一年日线计算年化波动、下行波动、最大回撤与卡玛比率，再按 30%/30%/40% 合成；与技术面分开计分。',
+    terms: ['volatility', 'downside', 'maxDrawdown', 'calmar', 'sharpe'],
+  },
 ];
 
 const SENTIMENT_POS = [
@@ -6048,13 +6459,33 @@ function computeSubSeries(sub, data) {
    ============================================================ */
 'use strict';
 
-/* 维度元数据：与渲染层共享顺序、名称、图标与最低数据要求 */
+/* 维度元数据：与渲染层共享顺序、名称、图标、最低数据要求与指标释义（v2.13） */
 const TECH_DIMS = [
-  { key: 'trend', name: '趋势结构', short: '趋势', icon: 'trendUp', min: 60, desc: '均线排列与价格位置关系' },
-  { key: 'momentum', name: '动量指标', short: '动量', icon: 'activity', min: 35, desc: 'MACD 与 RSI 的方向与强弱' },
-  { key: 'oscillator', name: '随机指标', short: '随机', icon: 'pulse', min: 15, desc: 'KDJ 的超买超卖与交叉状态' },
-  { key: 'volatility', name: '波动通道', short: '波动', icon: 'layers', min: 25, desc: '布林带位置、带宽与突破状态' },
-  { key: 'volume', name: '量价关系', short: '量价', icon: 'chart', min: 25, desc: '量能配合与 OBV 资金动能' },
+  {
+    key: 'trend', name: '趋势结构', short: '趋势', icon: 'trendUp', min: 60,
+    desc: '均线排列与价格位置关系', terms: ['ma'],
+    plain: '均线向上发散、价格站在均线上方，说明这段时间买入的人普遍是赚的，趋势偏强；反过来则偏弱。',
+  },
+  {
+    key: 'momentum', name: '动量指标', short: '动量', icon: 'activity', min: 35,
+    desc: 'MACD 与 RSI 的方向与强弱', terms: ['macd', 'rsi'],
+    plain: 'MACD 看中期方向有没有转强，RSI 看短线是不是过热或过冷；两者同向时信号更可靠，背离时要打折扣。',
+  },
+  {
+    key: 'oscillator', name: '随机指标', short: '随机', icon: 'pulse', min: 15,
+    desc: 'KDJ 的超买超卖与交叉状态', terms: ['kdj'],
+    plain: 'KDJ 只适合判断短线：低位金叉偏多、高位死叉偏空；单边趋势里它会反复钝化，不能单看它做反向。',
+  },
+  {
+    key: 'volatility', name: '波动通道', short: '波动', icon: 'layers', min: 25,
+    desc: '布林带位置、带宽与突破状态', terms: ['boll'],
+    plain: '价格贴着上轨走代表强势，但带宽快速放大时要小心过热；带宽收窄往往意味着即将变盘。',
+  },
+  {
+    key: 'volume', name: '量价关系', short: '量价', icon: 'chart', min: 25,
+    desc: '量能配合与 OBV 资金动能', terms: ['obv', 'volumeRatio'],
+    plain: '涨的时候放量、跌的时候缩量是健康的量价配合；反过来则说明上涨没人接、下跌有人抛。',
+  },
 ];
 
 /* 信号方向：bullish 偏多 / bearish 偏空 / neutral 中性 / unavailable 不可用 */
@@ -6556,11 +6987,36 @@ function getInflowBoard(size = HOTLIST_SIZE, force = false) {
 'use strict';
 
 const ETF_DIM_META = [
-  { key: 'technical', name: '技术动量', short: '技术', weight: 28, icon: 'activity' },
-  { key: 'scale', name: '规模与流动性', short: '规模', weight: 22, icon: 'layers' },
-  { key: 'industry', name: '行业景气度', short: '行业', weight: 20, icon: 'building' },
-  { key: 'capital', name: '量能与换手', short: '量能', weight: 15, icon: 'pulse' },
-  { key: 'news', name: '新闻舆情', short: '舆情', weight: 15, icon: 'news' },
+  {
+    key: 'technical', name: '技术动量', short: '技术', weight: 28, icon: 'activity',
+    plain: '看这只 ETF 跟踪的指数，最近趋势顺不顺、涨势有没有延续。',
+    detail: '用跟踪指数的均线结构、MACD 与阶段涨幅打分；ETF 本身不做基本面判断。',
+    terms: ['ma', 'macd', 'rangeReturn'],
+  },
+  {
+    key: 'scale', name: '规模与流动性', short: '规模', weight: 22, icon: 'layers',
+    plain: '规模大、成交活跃的 ETF 更好买卖，也不容易被少量资金打出折溢价。',
+    detail: '规模看资产净值，流动性看日成交额，按 55:45 合成。规模过小有清盘风险，成交过少会抬高买卖冲击成本。',
+    terms: ['etfScale', 'turnover'],
+  },
+  {
+    key: 'industry', name: '行业景气度', short: '行业', weight: 20, icon: 'building',
+    plain: '这只 ETF 代表的行业，最近生意好不好、机构预期怎么样。',
+    detail: '以行业研报的数量与评级为代理指标，辅以行业指数阶段表现。这是行业层面的判断，不针对单只成分股。',
+    terms: ['industryProsperity'],
+  },
+  {
+    key: 'capital', name: '量能与换手', short: '量能', weight: 15, icon: 'pulse',
+    plain: '看有没有资金在持续买：放量上涨比缩量上涨更可信。',
+    detail: '量比 60% + 换手代理 40%；ETF 的资金净流入字段多数为空，因此不纳入评分。',
+    terms: ['volumeRatio', 'turnover'],
+  },
+  {
+    key: 'news', name: '新闻舆情', short: '舆情', weight: 15, icon: 'news',
+    plain: '数一数最近新闻里好话多还是坏话多，反映短期市场情绪。',
+    detail: '按标题与摘要命中正面/负面关键词计数，读不懂反讽与否定，只能当粗略的情绪温度计。',
+    terms: ['sentimentKeyword'],
+  },
 ];
 
 const ETF_BOARD_SIZE = 10;
@@ -7097,11 +7553,36 @@ const CRYPTO_HOT = ['BTC', 'ETH', 'SOL', 'BNB'];
 const CRYPTO_BOARD_SIZE = 10;
 
 const CRYPTO_DIM_META = [
-  { key: 'trend', name: '趋势与动量', short: '趋势', weight: 25, icon: 'trendUp' },
-  { key: 'liquidity', name: '流动性与规模', short: '流动', weight: 20, icon: 'layers' },
-  { key: 'volatility', name: '波动与回撤', short: '波动', weight: 20, icon: 'activity' },
-  { key: 'derivatives', name: '合约与杠杆', short: '合约', weight: 20, icon: 'pulse' },
-  { key: 'sentiment', name: '情绪与生态', short: '情绪', weight: 15, icon: 'spark' },
+  {
+    key: 'trend', name: '趋势与动量', short: '趋势', weight: 25, icon: 'trendUp',
+    plain: '看币价大方向朝哪走：涨势还在不在、回调有没有守住。',
+    detail: '用均线结构、MACD 与 RSI 判断趋势方向与强度；加密资产 24 小时交易，噪声比股市更大。',
+    terms: ['ma', 'macd', 'rsi'],
+  },
+  {
+    key: 'liquidity', name: '流动性与规模', short: '流动', weight: 20, icon: 'layers',
+    plain: '成交额和市值越大，买卖越不容易滑点，也越难被少量资金操纵。',
+    detail: '24 小时成交额 50% + 换手率 30% + 市值排名 20%。小市值币种即使短期涨得好，进出成本也可能吃掉收益。',
+    terms: ['turnover', 'etfScale'],
+  },
+  {
+    key: 'volatility', name: '波动与回撤', short: '波动', weight: 20, icon: 'activity',
+    plain: '波动和回撤越大，同样的仓位承担的风险越高。',
+    detail: '综合 30 日年化波动、90 日最大回撤与 ATR；加密资产 40%~80% 年化波动属于相对健康区间。',
+    terms: ['volatility', 'maxDrawdown'],
+  },
+  {
+    key: 'derivatives', name: '合约与杠杆', short: '合约', weight: 20, icon: 'pulse',
+    plain: '看合约市场的杠杆挤不挤：费率极端、持仓过高都意味着踩踏风险。',
+    detail: '资金费率 45% + 持仓量/市值 30% + 期现基差 25%，数据来自 Gate，仅覆盖有 U 本位合约的币种。',
+    terms: ['fundingRate', 'openInterest'],
+  },
+  {
+    key: 'sentiment', name: '情绪与生态', short: '情绪', weight: 15, icon: 'spark',
+    plain: '恐慌贪婪指数和链上锁仓规模，反映市场情绪与生态活跃度。',
+    detail: '恐慌贪婪指数 60% + 主链 TVL 30 日变化 40%，情绪按逆向口径使用：极度恐慌偏加分。',
+    terms: ['fearGreed', 'tvl'],
+  },
 ];
 
 /* ---------------- 币种对象与搜索别名 ---------------- */
@@ -9512,6 +9993,7 @@ function dimRow(d) {
   }</b>/100</span></div>
     <div class="dim-bar ${d.available ? '' : 'unavailable'}"><i style="width:${d.available ? d.score : 100}%"></i></div>
     <div class="dim-note" title="${esc(d.note)}">${esc(d.available ? d.note : '不可用 · ' + d.note)}</div>
+    ${d.plain ? `<p class="dim-plain">${esc(d.plain)}</p>` : ''}
   </div>`;
 }
 
@@ -9529,6 +10011,7 @@ function renderFactorCard(score) {
             ? `<ul>${d.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`
             : `<p>${esc(d.note)}，该维度不计入综合分，剩余维度按权重归一化。</p>`
         }
+        ${dimGlossHTML(d)}
       </div>`
     )
     .join('');
@@ -9543,6 +10026,7 @@ function renderFactorCard(score) {
       <summary>评分依据 <span>可用 ${availCount}/${dimCount} 维 · 权重覆盖 ${score.coverage}% · ${score.missing.length ? `缺失 ${esc(score.missing.join('、'))}` : '五维齐全'}</span></summary>
       <div class="explain-grid">${explain}</div>
       <p class="inline-note">综合分 = 可用维度加权平均（${esc(weightLine)}），缺失维度从权重中剔除，再乘以覆盖度折算系数（0.6 + 0.4 × 覆盖度）。评级、目标价、财务与情绪均来自公开数据；风险维度由日线本地计算，不做主观填充。</p>
+      ${glossDetailsHTML(['compositeScore', 'coverage'], '综合分和覆盖度是怎么算的？')}
     </details>
   </article>`;
 }
@@ -9691,6 +10175,10 @@ function renderChartSection(kline) {
       ${chartBody}
     </div>
     ${facts}
+    <div class="chart-gloss">${glossDetailsHTML(
+      ['rangeReturn', 'maxDrawdown', 'volatility', 'trendShape', 'ma', 'macd', 'kdj', 'rsi', 'boll'],
+      '这些数字和图上的线是什么意思？'
+    )}</div>
   </article>`;
 }
 
@@ -10212,7 +10700,12 @@ function renderFundamentalDeep(f) {
         ? `<ul class="deep-warn">${warns.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`
         : '<p class="inline-note">现金流、应收存货与杠杆均未触发预警阈值。阈值仅基于公开报表，不构成审计意见。</p>'
     }
-    <div class="source-note" style="margin-top:8px">净现比 = 经营现金流 ÷ 归母净利；自由现金流 = 经营现金流 − 购建长期资产；杜邦 = 净利率 × 资产周转率 × 权益乘数；估值分位为近 5 年日频 PE(TTM) / PB 的历史分位。银行 / 保险的经营现金流含存贷款与保费，净现比不宜与工商业直接比较。Altman Z'' = 6.56×营运资本/总资产 + 3.26×留存收益/总资产 + 6.72×EBIT/总资产 + 1.05×账面权益/总负债，取新兴市场非制造业修正版（不含营收/总资产项），<b>仅对非金融企业计算</b>，权重 8% 计入盈利与成长维度。</div>
+    <div class="source-note" style="margin-top:8px">数据来自东方财富数据中心 · 三表 8 个报告期 + 近 5 年估值日频 · 请以正式报告为准</div>
+    ${glossDetailsHTML(
+      ['cashRatio', 'fcf', 'assetQuality', 'dupont', 'altmanZ', 'pePercentile', 'peg'],
+      '这些指标怎么算、怎么看？',
+      '计分口径：净现比（权重 11%）与资产质量（7%）计入「盈利与成长」维度，Altman Z\'\'（8%）仅对非金融企业计算；杜邦拆解只解释 ROE 来源、不重复计分；估值分位与 PEG 目前只展示，不参与打分。银行 / 保险的经营现金流含存贷款与保费，净现比不宜与工商业直接比较。'
+    )}
   </div>`;
 }
 
@@ -10383,6 +10876,7 @@ function techDimCard(dim) {
     ${head}
     <div class="tech-dim-signal">${techSignalBadge(dim)}<span>${esc(dim.note || '')}</span></div>
     <ul class="tech-details">${details}</ul>
+    ${glossDetailsHTML(dim.terms, '这个指标怎么看？', dim.plain || '')}
   </article>`;
 }
 
@@ -10546,6 +11040,11 @@ function screenerPageHTML() {
     <div class="source-note screener-disclaimer">
       候选池：东方财富沪深 A 股成交额排行（剔除 ST / 退市）。评分口径与个股研判页一致：研报 26% · 盈利成长 22% · 技术动量 20% · 新闻舆情 17% · 风险调整 15%（缺失维度从权重中剔除）。高分仅代表公开数据在该口径下的相对优势，不构成投资建议。
     </div>
+    ${glossDetailsHTML(
+      ['compositeScore', 'coverage'],
+      '综合分和覆盖度是怎么算的？',
+      '榜单按「综合分」降序排列，覆盖度列表示这只股票有多少权重拿到了真实数据。覆盖不足的标的分数已按覆盖度折算，不建议与满覆盖标的直接横比。'
+    )}
   </div>`;
 }
 
@@ -10833,6 +11332,7 @@ function renderEtfFactorCard(score) {
             ? `<ul>${d.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`
             : `<p>${esc(d.note)}，该维度不计入综合分。</p>`
         }
+        ${dimGlossHTML(d)}
       </div>`
     )
     .join('');
@@ -10847,6 +11347,7 @@ function renderEtfFactorCard(score) {
       <summary>评分依据 <span>数据覆盖 ${score.coverage}% · ${score.missing.length ? `缺失 ${esc(score.missing.join('、'))}` : '五维齐全'}</span></summary>
       <div class="explain-grid">${explain}</div>
       <p class="inline-note">综合分 = 可用维度加权平均（${weightLine}），缺失维度从权重中剔除并施加覆盖惩罚。ETF 无个股研报与财务，行业景气以行业研报代理，仅作研究整理。</p>
+      ${glossDetailsHTML(['compositeScore', 'coverage'], '综合分和覆盖度是怎么算的？')}
     </details>
   </article>`;
 }
@@ -10971,6 +11472,11 @@ function etfScreenerPageHTML() {
     <div class="source-note screener-disclaimer">
       候选池：东方财富沪深场内基金（b:MK0021）成交额排行。评分口径与 ETF 研判页一致：技术 28% · 规模流动性 22% · 行业景气 20% · 量能换手 15% · 舆情 15%（缺失维度从权重剔除并施加覆盖惩罚）。高分仅代表公开数据在该口径下的相对优势，不构成投资建议。
     </div>
+    ${glossDetailsHTML(
+      ['compositeScore', 'coverage', 'etfScale', 'industryProsperity'],
+      '这几个指标是怎么算的？',
+      'ETF 没有财报与个股研报，所以不评盈利与估值；规模与流动性决定买卖成本，行业景气用行业研报与指数表现代理。覆盖不足的标的分数已按覆盖度折算，不宜与满覆盖标的直接横比。'
+    )}
   </div>`;
 }
 
@@ -11279,6 +11785,7 @@ function renderCryptoFactorCard(score) {
             ? `<ul>${d.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`
             : `<p>${esc(d.note)}，该维度不计入综合分。</p>`
         }
+        ${dimGlossHTML(d)}
       </div>`
     )
     .join('');
@@ -11293,6 +11800,7 @@ function renderCryptoFactorCard(score) {
       <summary>评分依据 <span>可用 ${score.availableCount}/${score.dimCount} 维 · 权重覆盖 ${score.coverage}% · ${score.missing.length ? `缺失 ${esc(score.missing.join('、'))}` : '五维齐全'}</span></summary>
       <div class="explain-grid">${explain}</div>
       <p class="inline-note">综合分 = 可用维度加权平均（${weightLine}）× (0.7 + 0.3 × 覆盖率)，缺失维度从权重中剔除并施加覆盖惩罚。加密资产没有财报与机构研报，评分只反映公开行情、衍生品与链上数据，不代表未来涨跌。</p>
+      ${glossDetailsHTML(['compositeScore', 'coverage'], '综合分和覆盖度是怎么算的？')}
     </details>
   </article>`;
 }
@@ -11654,6 +12162,10 @@ function timingWorkbenchPageHTML() {
     <div class="source-note tw-disclaimer">
       口径：单周期状态 40% + 跨周期共振 60%，缺维按覆盖度折算；仅日 / 周 / 月三周期齐全者可比，低覆盖一律观望待确认。操作观点为基于历史价格的机械化分档（≥78 买入 / ≥62 增持 / 38–61 持有 / ≤38 减持 / ≤22 卖出），仅供自用参考，不含收益承诺或目标价，不构成投资建议。市场有风险，投资需谨慎。
     </div>
+    ${glossDetailsHTML(
+      ['timingStage', 'timingResonance', 'timingView', 'timingEvent'],
+      '表里的「阶段 / 共振 / 操作观点」分别是什么意思？'
+    )}
   </div>`;
 }
 

@@ -157,6 +157,7 @@ function renderCryptoFactorCard(score) {
             ? `<ul>${d.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`
             : `<p>${esc(d.note)}，该维度不计入综合分。</p>`
         }
+        ${dimGlossHTML(d)}
       </div>`
     )
     .join('');
@@ -171,6 +172,7 @@ function renderCryptoFactorCard(score) {
       <summary>评分依据 <span>可用 ${score.availableCount}/${score.dimCount} 维 · 权重覆盖 ${score.coverage}% · ${score.missing.length ? `缺失 ${esc(score.missing.join('、'))}` : '五维齐全'}</span></summary>
       <div class="explain-grid">${explain}</div>
       <p class="inline-note">综合分 = 可用维度加权平均（${weightLine}）× (0.7 + 0.3 × 覆盖率)，缺失维度从权重中剔除并施加覆盖惩罚。加密资产没有财报与机构研报，评分只反映公开行情、衍生品与链上数据，不代表未来涨跌。</p>
+      ${glossDetailsHTML(['compositeScore', 'coverage'], '综合分和覆盖度是怎么算的？')}
     </details>
   </article>`;
 }

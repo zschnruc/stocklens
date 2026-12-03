@@ -22,6 +22,8 @@ const src = path.join(root, 'src', 'js');
 vm.runInThisContext(fs.readFileSync(path.join(src, '00-utils.js'), 'utf8'), { filename: '00-utils.js' });
 /* 图标与渲染层：emptyState 转义属可离线验证的纯函数（v2.5） */
 vm.runInThisContext(fs.readFileSync(path.join(src, '01-icons.js'), 'utf8'), { filename: '01-icons.js' });
+/* 指标词典：文案与渲染 helper 属纯函数，可离线校验（v2.13） */
+vm.runInThisContext(fs.readFileSync(path.join(src, '05-glossary.js'), 'utf8'), { filename: '05-glossary.js' });
 vm.runInThisContext(fs.readFileSync(path.join(src, '31-render-analysis.js'), 'utf8'), { filename: '31-render-analysis.js' });
 /* 数据层：emSecid / EM_KLT / parseEmKlines 等纯函数可离线验证（网络函数不在测试中调用） */
 vm.runInThisContext(fs.readFileSync(path.join(src, '10-api.js'), 'utf8'), { filename: '10-api.js' });
@@ -98,7 +100,9 @@ function auditCandlestick(html, expectBars) {
     try {
       const pts = await fetchKline(key, period);
       const html = renderCandlestick(pts, { window: win });
-      const { problems, bars } = auditCandlestick(html, win);
+      /* 窗口是上限：真实接口返回不足 win 根时（如月线只回溯到上市初期），蜡烛数应等于实际根数 */
+      const { problems, bars } = auditCandlestick(html, Math.min(win, pts.length));
+      if (pts.length < 60) problems.push(`有效数据仅 ${pts.length} 根，不足以验证蜡烛图`);
       check(`${label}（数据 ${pts.length} 根 → 蜡烛 ${bars} 根）`, !problems.length, problems.join('; '));
     } catch (err) {
       failures += 1;
@@ -1177,6 +1181,29 @@ function auditCandlestick(html, expectBars) {
   check('无深度数据时盈利维度沿用原口径不降级', scoreFinancial({
     financials: { supported: true, revenueYoY: 10, profitYoY: 12, roe: 12, period: '2026三季报' },
   }).available);
+
+  /* ---------- 指标说明（v2.13）---------- */
+  check('词条可取且含一句话释义', !!glossOf('macd') && !!glossOf('macd').plain && /MACD/.test(glossOf('macd').term));
+  check('未知词条返回 null 不造空壳', glossOf('not-exist') === null);
+  const twoTerms = glossTermsHTML(['macd', 'not-exist', 'kdj']);
+  check('词典只渲染命中词条', (twoTerms.match(/<dt>/g) || []).length === 2 && !/not-exist/.test(twoTerms));
+  check('空 key 列表不产生折叠块', glossDetailsHTML([], '怎么看') === '' && glossDetailsHTML(['nope']) === '');
+  const glossBlock = glossDetailsHTML(['macd'], '这个指标怎么看？', '先看方向，再看柱体');
+  check('折叠块含标题、导语与细则', /<summary>这个指标怎么看？<\/summary>/.test(glossBlock) && /gloss-lead/.test(glossBlock) && /<dt>MACD<\/dt>/.test(glossBlock));
+  check('维度缺 detail 与 terms 时不渲染说明', dimGlossHTML({ key: 'x' }) === '' && dimGlossHTML(null) === '');
+  const allDimTerms = [...DIM_META, ...ETF_DIM_META, ...CRYPTO_DIM_META].flatMap((m) => m.terms || []);
+  const missingTerms = allDimTerms.filter((k) => !glossOf(k));
+  check('五维/ETF/加密维度引用的词条全部有释义', missingTerms.length === 0 && allDimTerms.length >= 20);
+  check('每个维度都有一句话白话说明', [...DIM_META, ...ETF_DIM_META, ...CRYPTO_DIM_META].every((m) => typeof m.plain === 'string' && m.plain.length >= 10));
+  const techTermsOk = TECH_DIMS.every((t) => (t.terms || []).every((k) => glossOf(k)));
+  check('技术五维引用的指标词条齐全', techTermsOk);
+  const rowHtml = dimRow({ name: '技术面动量', short: '技术', weight: 20, score: 62, available: true, note: '均线多头', plain: '看股价自己走得强不强' });
+  check('维度行下方渲染一句话说明', /class="dim-plain"/.test(rowHtml) && /看股价自己走得强不强/.test(rowHtml));
+  check('维度行缺少 plain 时不渲染空说明', !/class="dim-plain"/.test(dimRow({ name: 'x', weight: 1, score: 1, available: true, note: 'n' })));
+  check('指标说明文案随分析页产物输出', /class="gloss-inline"/.test(renderFactorCard({
+    dimCount: 1, availableCount: 1, coverage: 100, missing: [],
+    dims: [{ key: 'reports', name: '研报', short: '研报', weight: 26, available: true, score: 70, note: 'n', reasons: ['r'], plain: '一句话', detail: '怎么算', terms: ['rating'] }],
+  })));
 
   console.log(failures ? `\n${failures} 项失败` : '\n全部通过');
   process.exit(failures ? 1 : 0);
