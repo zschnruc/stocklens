@@ -1276,17 +1276,7 @@ async function resolveIndustryCode(industryName, reports) {
   }
   const hit = findIndustryCode(industryName);
   if (hit) return hit;
-  if (state.stock && state.stock.market === 'A') {
-    try {
-      const boards = await getIndustryBoards();
-      const target = normIndustry(industryName);
-      const board =
-        boards.find((b) => b.name === industryName) ||
-        boards.find((b) => normIndustry(b.name) === target) ||
-        boards.find((b) => sameIndustry(b.name, industryName));
-      if (board) return { code: board.code, name: board.name, reference: false };
-    } catch (e) {}
-  }
+  /* push2 行业板块列表已移除；其余行业代码由研报接口或静态映射提供 */
   return null;
 }
 
@@ -1680,6 +1670,25 @@ function handleClick(e) {
       toggleTheme();
       return;
     }
+    if (action === 'settings') {
+      e.preventDefault();
+      openVendorSettings();
+      return;
+    }
+    if (action === 'settings-close') {
+      e.preventDefault();
+      closeVendorSettings();
+      return;
+    }
+    if (action === 'settings-backdrop') {
+      if (e.target === actionEl) closeVendorSettings();
+      return;
+    }
+    if (action === 'vendor-toggle-visible') {
+      e.preventDefault();
+      toggleVendorVisible(actionEl);
+      return;
+    }
     if (action === 'print') {
       e.preventDefault();
       window.print();
@@ -1838,6 +1847,12 @@ function handleClick(e) {
 
 function initEvents() {
   document.addEventListener('click', handleClick);
+  document.addEventListener('submit', (e) => {
+    if (e.target && e.target.id === 'vendorSettingsForm') handleVendorSettingsSubmit(e);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.getElementById('vendorSettingsModal')) closeVendorSettings();
+  });
   document.addEventListener('input', (e) => {
     if (e.target && e.target.id === 'stockSearch') handleSearchInput(e.target);
     if (e.target && e.target.matches('[data-filter-target]')) updateFilter(e.target);

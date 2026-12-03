@@ -205,15 +205,15 @@ function homeHTML() {
           <div class="board-card-head">
             <span class="board-ico inflow">${ico('trendUp', 'lg')}</span>
             <div class="board-head-main">
-              <h3>主力净流入 TOP 10</h3>
-              <span>沪深 A 股 · 按当日主力资金净额</span>
+              <h3>今日涨幅 TOP 10</h3>
+              <span>沪深 A 股 · 按当日涨跌幅</span>
             </div>
             <div class="board-update">
               <span class="board-time" id="inflowBoardTime">更新中…</span>
-              <button type="button" class="board-refresh" data-action="board-refresh" data-board="inflow" aria-label="手动刷新主力净流入榜" title="手动刷新">${ico('refresh', 'sm')}</button>
+              <button type="button" class="board-refresh" data-action="board-refresh" data-board="inflow" aria-label="手动刷新涨幅榜" title="手动刷新">${ico('refresh', 'sm')}</button>
             </div>
           </div>
-          <div class="board-list" id="inflowBoardBody">${loadingCard('正在获取资金流向…', 4)}</div>
+          <div class="board-list" id="inflowBoardBody">${loadingCard('正在获取涨幅榜…', 4)}</div>
         </article>
       </div>
     </section>
@@ -315,10 +315,10 @@ function renderHome() {
 /* ---------------- 首页双榜单（FR-9） ---------------- */
 function boardRowHTML(stock, index, metric) {
   const chgCls = pctClass(stock.changePct);
-  const metricCls = metric === 'inflow' ? pctClass(stock.netInflow) : '';
+  const metricCls = metric === 'inflow' ? pctClass(stock.changePct) : '';
   const metricText =
     metric === 'inflow'
-      ? fmtBig(stock.netInflow != null ? stock.netInflow / 1e8 : null, '亿')
+      ? fmtPct(stock.changePct)
       : fmtBig(stock.amount != null ? stock.amount / 1e8 : null, '亿');
   return `
     <button type="button" class="board-row" ${stockDataset(stock)}>
@@ -337,7 +337,7 @@ function boardRowHTML(stock, index, metric) {
 
 function boardEmptyHTML(kind) {
   const text = kind === 'inflow'
-    ? '资金流向数据暂不可用，稍后刷新重试'
+    ? '涨幅榜数据暂不可用，稍后刷新重试'
     : kind === 'etf'
     ? '行业 ETF 榜单暂不可用，稍后刷新重试'
     : kind === 'crypto'
@@ -351,7 +351,7 @@ function boardEmptyHTML(kind) {
 /* 榜单 UI 元信息：body/time 容器与可读名称（FR-15） */
 const BOARD_UI = {
   hot: { body: '#hotBoardBody', time: '#hotBoardTime', label: '成交热门榜' },
-  inflow: { body: '#inflowBoardBody', time: '#inflowBoardTime', label: '主力净流入榜' },
+  inflow: { body: '#inflowBoardBody', time: '#inflowBoardTime', label: '今日涨幅榜' },
   etf: { body: '#etfBoardBody', time: '#etfBoardTime', label: '行业 ETF 榜' },
   crypto: { body: '#cryptoBoardBody', time: '#cryptoBoardTime', label: '加密热门榜' },
   commodity: { body: '#commodityBoardBody', time: '#commodityBoardTime', label: '大宗商品行情' },

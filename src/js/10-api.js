@@ -7,12 +7,12 @@ const API = {
   quote: 'https://qt.gtimg.cn/q=',
   kline: 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get',
   usKline: 'https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get',
+  /* 腾讯分钟线在 ifzq.gtimg.cn（web. 域名会 301）；实测仅覆盖 A 股/ETF */
+  mKline: 'https://ifzq.gtimg.cn/appstock/app/kline/mkline',
   smartbox: 'https://smartbox.gtimg.cn/s3/',
   report: 'https://reportapi.eastmoney.com/report/list',
   datacenter: 'https://datacenter-web.eastmoney.com/api/data/v1/get',
   news: 'https://search-api-web.eastmoney.com/search/jsonp',
-  push2: 'https://push2.eastmoney.com/api/qt/',
-  emKline: 'https://push2his.eastmoney.com/api/qt/stock/kline/get',
   pdf: 'https://pdf.dfcfw.com/pdf/H3_',
 };
 
@@ -60,6 +60,75 @@ async function fetchJSON(url, options = {}) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+/* 部分新浪接口以 `var <name>=(...);` 形式返回（非标准 JSONP 回调），
+   用 script 标签加载后读取全局变量；变量名由调用方带随机后缀，避免并发冲突。 */
+function fetchScriptVar(url, varName, timeout = 12000) {
+  return new Promise((resolve, reject) => {
+    if (typeof document === 'undefined' || !document.head) {
+      reject(new Error('脚本变量接口需要浏览器环境'));
+      return;
+    }
+    const script = document.createElement('script');
+    let timer = null;
+    const cleanup = () => {
+      if (timer) clearTimeout(timer);
+      if (script.parentNode) script.parentNode.removeChild(script);
+    };
+    timer = setTimeout(() => { cleanup(); reject(new Error('请求超时')); }, timeout);
+    script.onload = () => {
+      const value = typeof window !== 'undefined' ? window[varName] : undefined;
+      cleanup();
+      try { delete window[varName]; } catch (e) { window[varName] = undefined; }
+      resolve(value);
+    };
+    script.onerror = () => { cleanup(); reject(new Error('脚本加载失败')); };
+    script.src = url;
+    document.head.appendChild(script);
+  });
+}
+
+/* 新浪排行榜（沪深 A 股 / ETF）替代已不可用的 push2 clist；返回纯 JSON。
+   字段与东财 push2 对齐后再交给既有 normalize 函数，避免改动下游结构。 */
+const SINA_RANK = 'https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData';
+async function fetchSinaRank(node, sort, size) {
+  const params = new URLSearchParams({ page: '1', num: String(size), sort, asc: '0', node });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const res = await fetch(`${SINA_RANK}?${params}`, {
+      signal: ctrl.signal,
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer',
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    /* 新浪接口返回 GBK 编码 JSON，直接 res.json() 会让中文股票名乱码 */
+    const buf = await res.arrayBuffer();
+    let text;
+    try {
+      text = new TextDecoder('gbk').decode(buf);
+    } catch (e) {
+      text = new TextDecoder('utf-8').decode(buf);
+    }
+    const rows = JSON.parse(text);
+    if (!Array.isArray(rows) || !rows.length) throw new Error('榜单数据为空');
+    return rows;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function sinaRankToEm(r) {
+  return {
+    f12: r && r.code,
+    f14: r && r.name,
+    f2: r && r.trade,
+    f3: r && r.changepercent,
+    f6: r && r.amount,
+    f20: num(r && r.mktcap) != null ? num(r.mktcap) * 1e4 : null,
+    f9: r && r.per,
+    f23: r && r.pb,
+  };
 }
 
 function jsonp(url, options = {}) {
@@ -447,6 +516,27 @@ function parseEmKlines(lines) {
     })
     .filter((r) => Number.isFinite(r.close) && r.date);
 }
+/* 腾讯分钟线：行结构 [YYYYMMDDHHMM, 开, 收, 高, 低, 量, {}, 换手]，列序与日线一致。
+   时间转成带空格的 `YYYY-MM-DD HH:MM`，图表横轴直接可读。 */
+function parseTencentMinKlines(rows) {
+  return (Array.isArray(rows) ? rows : [])
+    .map((row) => {
+      const t = String(row[0] || '');
+      const date = t.length >= 12
+        ? `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)} ${t.slice(8, 10)}:${t.slice(10, 12)}`
+        : t;
+      return {
+        date,
+        open: num(row[1]),
+        close: num(row[2]),
+        high: num(row[3]),
+        low: num(row[4]),
+        volume: num(row[5], 0),
+      };
+    })
+    .filter((r) => Number.isFinite(r.close) && r.date);
+}
+
 function klineMetrics(points) {
   const closes = points.map((p) => num(p.close)).filter((n) => Number.isFinite(n) && n > 0);
   if (closes.length < 2) throw new Error('历史行情数据不足');
@@ -512,43 +602,24 @@ async function getKline(stock, quote, period = 'day') {
     return { key, period: p, points, metrics: p === 'day' ? klineMetrics(points) : null, source };
   };
   return cached(`kline:${p}:${key}`, klineTtl(p), async () => {
-    /* A股/港股/ETF 主源：东财 push2his 前复权（腾讯 fqkline 已被 WAF 拦截返回 501）。
-       美股分钟线同样走东财（日/周/月仍用腾讯）；ETF 不做前复权（fqt=0），个股与港股用前复权（fqt=1）。 */
-    if (!isUS || intraday) {
-      try {
-        const secid = isUS ? emUsSecid(stock, quote) : emSecid(stock);
-        if (!secid) throw new Error('缺少 K 线代码');
-        const params = new URLSearchParams({
-          secid,
-          fields1: 'f1,f2,f3,f4,f5,f6',
-          fields2: 'f51,f52,f53,f54,f55,f56',
-          klt: String(EM_KLT[p]),
-          fqt: stock.kind === 'etf' || isEtfCode(stock.code) ? '0' : '1',
-          beg: emBegDate(p),
-          end: '20500101',
-          lmt: String(count),
-        });
-        const data = await emJsonp(`${API.emKline}?${params}`);
-        const lines = data && data.data && data.data.klines;
-        if (Array.isArray(lines) && lines.length) {
-          const points = parseEmKlines(lines.slice(-count));
-          if (points.length >= 5) return build(points, '东方财富');
-        }
-      } catch (e) {
-        /* 东财不可用：分钟线无其他数据源，直接失败；日/周/月回退腾讯 */
-        if (intraday) throw new Error('分时 K 线数据暂不可用');
+    /* 分钟线：腾讯 mkline 实测仅覆盖 A 股/ETF；港美股无免费分钟源，明确降级不臆造数据 */
+    if (intraday) {
+      if (isUS || stock.market === 'HK') {
+        throw new Error('港美股分钟线暂不可用，请切换日/周/月');
       }
+      const url = `${API.mKline}?param=${encodeURIComponent(key)},${p},,,${count}`;
+      const data = await fetchJSON(url, { timeout: 15000 });
+      const block = data && data.data && (data.data[key] || Object.values(data.data)[0]);
+      const points = parseTencentMinKlines(block && block[p]);
+      if (points.length < 5) throw new Error('分时 K 线数据暂不可用');
+      return build(points, '腾讯财经');
     }
-    /* 分钟线仅东财提供，走腾讯会拿到错误周期，直接失败避免画错数据 */
-    if (intraday) throw new Error('分时 K 线数据暂不可用');
-    /* 回退 / 美股：腾讯 fqkline（美股为 usfqkline）。注：腾讯 A股/港股 fqkline 当前被 WAF 拦截，
-       仅在东财异常时才可能失败，保留兜底以便上游恢复后自动可用。 */
+    /* 日/周/月主源：腾讯 qfq（A/美股前复权，港股为原始序列 FR-3.7），不再依赖 push2his */
     const base = isUS ? API.usKline : API.kline;
     const url = `${base}?param=${encodeURIComponent(key)},${p},,,${count},qfq`;
     const data = await fetchJSON(url, { timeout: 15000 });
     const block = data && data.data && (data.data[key] || Object.values(data.data)[0]);
     if (!block) throw new Error('K 线数据为空');
-    /* A/美股前复权键为 qfqday/qfqweek/qfqmonth，港股直接为 day/week/month（FR-3.7） */
     const arr = block[`qfq${p}`] || block[p] || [];
     return build(
       arr
@@ -617,25 +688,26 @@ const HK_ADR_SYMBOL = {
   '00005': 'HSBC', // 汇丰控股
 };
 
-/* FR-18.5/18.6 第三方免费层凭据：以确定性编码形式随程序分发，避免源码与单文件产物
-   中出现可直接复制的明文。算法为「按位置异或 + 十六进制」，与 scripts/vendor-keys.js 一致。
-   注意：这是编码存储，不是加密，也不构成安全隔离——浏览器运行时仍会还原为明文并作为
-   查询参数发送（DevTools / 网络面板均可取得）。真正保密只能依靠服务端代理；
-   轮换凭据请运行 node scripts/vendor-keys.js --write 后重新构建。 */
-const SL_VENDOR_CFG = {
-  fh: '3e1dd2bb8570482fb296bd967e0901b3d8f9c77e5a01fedfb9946c3356bac1b2922d255ffc85eccd',
-  fmp: '1906e3fbaf616d32eff0fba4475037b4d8a7907d0f31e3de82b12d2555f188ac',
-};
-const SL_VENDOR_MEMO = Object.create(null);
-function slVendorValue(id) {
-  if (SL_VENDOR_MEMO[id]) return SL_VENDOR_MEMO[id];
-  const hex = SL_VENDOR_CFG[id] || '';
-  let out = '';
-  for (let i = 0, j = 0; i < hex.length; i += 2, j += 1) {
-    out += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16) ^ ((j * 37 + 0x5a) & 0xff));
-  }
-  SL_VENDOR_MEMO[id] = out;
-  return out;
+/* FR-18.5/18.6 第三方免费层凭据：由用户在本机「设置」中自行填写，仅存浏览器 localStorage，
+   不随源码与单文件产物分发。未配置时港美股研报维度优雅降级（不臆造数据）。
+   注意：浏览器请求 URL 中仍会携带明文 key，不要在这里存放高权限密钥；免费层 key 请到
+   Finnhub / FMP 官网自行申请。更换 key 会清理相关缓存，避免沿用旧凭据的结果。 */
+const VENDOR_KEY_STORE = { fh: 'vendor:fh', fmp: 'vendor:fmp' };
+function getVendorKey(id) {
+  const value = store.get(VENDOR_KEY_STORE[id], '');
+  return typeof value === 'string' ? value.trim() : '';
+}
+function setVendorKey(id, raw) {
+  const value = String(raw == null ? '' : raw).trim();
+  if (value) store.set(VENDOR_KEY_STORE[id], value);
+  else store.remove(VENDOR_KEY_STORE[id]);
+  /* 换 key 后清理本机缓存，避免旧凭据结果残留；内存缓存同样要清 */
+  memCache.clear();
+  try {
+    Object.keys(localStorage)
+      .filter((k) => /^sl:c:(finnhub-rec:|fmp-target:)/.test(k))
+      .forEach((k) => localStorage.removeItem(k));
+  } catch (e) {}
 }
 
 /* 返回 Finnhub recommendation 可用的 symbol：美股直接用代码，港股走 ADR 映射。 */
@@ -650,12 +722,14 @@ function finnhubSymbol(stock) {
 async function getFinnhubRecommendation(stock) {
   const symbol = finnhubSymbol(stock);
   if (!symbol) return { supported: false, reason: '该港股无可用 ADR 映射', symbol: null };
+  const token = getVendorKey('fh');
+  if (!token) return { supported: false, reason: '未配置 Finnhub API Key（顶栏「设置」中填写）', symbol };
   const cacheKey = `finnhub-rec:${symbol}`;
   return cached(cacheKey, 30 * 60 * 1000, async () => {
     try {
       const url = `https://finnhub.io/api/v1/stock/recommendation?symbol=${encodeURIComponent(
         symbol
-      )}&token=${slVendorValue('fh')}`;
+      )}&token=${encodeURIComponent(token)}`;
       const data = await fetchJSON(url, { timeout: 10000 });
       if (!Array.isArray(data) || !data.length) return { supported: false, reason: 'Finnhub 无评级数据', symbol };
       const rows = data.slice(0, 12).map((r) => ({
@@ -692,20 +766,21 @@ async function getFinnhubRecommendation(stock) {
   });
 }
 
-/* FR-18.6：FMP 免费层凭据见上方 SL_VENDOR_CFG.fmp，仅用于美股
-   /stable/price-target-consensus（补 Finnhub 缺失的目标价）。
-   实测：FMP 目标价对港股（.HK / ADR）均需付费，故仅对美股调用。CORS 可直连。 */
+/* FR-18.6：FMP 目标价仅用于美股 /stable/price-target-consensus（补 Finnhub 缺失的目标价），
+   key 由用户在本机「设置」中填写。实测 FMP 目标价对港股（.HK / ADR）需付费，故仅美股调用。 */
 
 async function getFMPPriceTarget(stock) {
   if (stock.market !== 'US') return { supported: false, reason: 'FMP 目标价仅覆盖美股', symbol: null };
   const symbol = String(stock.code || '').toUpperCase();
   if (!symbol) return { supported: false, reason: '缺少美股代码', symbol: null };
+  const key = getVendorKey('fmp');
+  if (!key) return { supported: false, reason: '未配置 FMP API Key（顶栏「设置」中填写）', symbol };
   const cacheKey = `fmp-target:${symbol}`;
   return cached(cacheKey, 30 * 60 * 1000, async () => {
     try {
       const url = `https://financialmodelingprep.com/stable/price-target-consensus?symbol=${encodeURIComponent(
         symbol
-      )}&apikey=${slVendorValue('fmp')}`;
+      )}&apikey=${encodeURIComponent(key)}`;
       const data = await fetchJSON(url, { timeout: 10000 });
       const r = Array.isArray(data) && data[0];
       const consensus = num(r && r.targetConsensus);
@@ -1336,49 +1411,6 @@ function findIndustryCode(industryName) {
   return null;
 }
 
-async function fetchBoardConstituents(boardCode, sortField) {
-  const params = new URLSearchParams({
-    pn: '1',
-    pz: '30',
-    po: '1',
-    np: '1',
-    fltt: '2',
-    invt: '2',
-    fid: sortField,
-    fs: `b:${boardCode}+f:!50`,
-    fields: 'f12,f13,f14,f20,f105,f9,f23',
-  });
-  const data = await emJsonp(`${API.push2}clist/get?${params}`);
-  const diff = data && data.data && data.data.diff;
-  const rows = Array.isArray(diff) ? diff : diff ? Object.values(diff) : [];
-  return rows.map((r) => ({
-    market: 'A',
-    code: String(r.f12 || ''),
-    name: stripTags(r.f14 || ''),
-    marketCap: num(r.f20) != null ? num(r.f20) / 1e8 : null,
-    profit: num(r.f105) != null ? num(r.f105) / 1e8 : null,
-    pe: num(r.f9),
-    pb: num(r.f23),
-    marketId: num(r.f13),
-  }));
-}
-
-async function getIndustryBoards() {
-  return cached('industry-boards', TTL.boards, async () => {
-    const out = [];
-    for (let page = 1; page <= 2; page++) {
-      const data = await emJsonp(
-        `${API.push2}clist/get?pn=${page}&pz=300&po=1&np=1&fltt=2&invt=2&fid=f3&fs=m:90+t:2&fields=f12,f14`
-      );
-      const diff = data && data.data && data.data.diff;
-      const rows = Array.isArray(diff) ? diff : diff ? Object.values(diff) : [];
-      rows.forEach((r) => out.push({ code: r.f12, name: stripTags(r.f14) }));
-      if (!data || !data.data || out.length >= num(data.data.total, 0)) break;
-    }
-    return out;
-  });
-}
-
 function normalizeASharePeer(row, extras = {}) {
   if (!row || !row.SECURITY_CODE) return null;
   const code = String(row.SECURITY_CODE);
@@ -1502,142 +1534,8 @@ async function getASharePeersFromDataCenter(stock, industryName, industryCode) {
 
 async function getASharePeers(stock, industryName, industryCode) {
   if (!industryName && !industryCode) throw new Error('未识别到所属行业');
-  try {
-    const boards = await getIndustryBoards();
-    const targetNorm = normIndustry(industryName);
-    const board =
-      boards.find((b) => b.name === industryName) ||
-      boards.find((b) => normIndustry(b.name) === targetNorm) ||
-      boards.find((b) => sameIndustry(b.name, industryName));
-    if (!board) throw new Error(`未找到「${industryName}」行业板块`);
-
-    const [capRows, profitRows] = await Promise.all([
-      fetchBoardConstituents(board.code, 'f20'),
-      fetchBoardConstituents(board.code, 'f105'),
-    ]);
-    const cap = capRows
-      .filter((r) => r.code && r.code !== stock.code && Number.isFinite(r.marketCap))
-      .sort((a, b) => b.marketCap - a.marketCap)
-      .slice(0, 3);
-    const profit = profitRows
-      .filter((r) => r.code && r.code !== stock.code && Number.isFinite(r.profit) && r.profit > 0)
-      .sort((a, b) => b.profit - a.profit)
-      .slice(0, 3);
-    if (!cap.length && !profit.length) throw new Error('行业板块未返回成分股');
-    [...cap, ...profit].forEach((p) => {
-      const mk = p.marketId === 1 ? 'sh' : /^(4|8)/.test(p.code) ? 'bj' : 'sz';
-      p.quoteKey = mk + p.code;
-      p.klineCode = p.quoteKey;
-      p.market = 'A';
-      p.rawCode = p.code;
-    });
-
-    if (!cap.length || !profit.length) {
-      try {
-        const dcInfo = industryCode ? { code: String(industryCode) } : await getAShareIndustryCode(stock);
-        const dc = await getASharePeersFromDataCenter(
-          stock,
-          industryName,
-          dcInfo && /^\d+$/.test(dcInfo.code || '') ? dcInfo.code : ''
-        );
-        return {
-          supported: true,
-          boardCode: board.code,
-          boardName: board.name || dc.boardName,
-          cap: cap.length ? cap : dc.cap,
-          profit: profit.length ? profit : dc.profit,
-          profitPeriod: dc.profitPeriod || '',
-          source: '东方财富行业板块 / 数据中心',
-          note: `行业板块接口返回不完整，已用数据中心补齐${profit.length ? '' : '利润榜'}`,
-        };
-      } catch (e) {}
-    }
-
-    return {
-      supported: true,
-      boardCode: board.code,
-      boardName: board.name,
-      cap,
-      profit,
-      profitPeriod: '',
-      source: '东方财富行业板块',
-      note: '按行业板块成分股排序',
-    };
-  } catch (e) {
-    return getASharePeersFromDataCenter(stock, industryName, industryCode);
-  }
-}
-
-async function fetchMarketPeerPage(fs, sortField, page) {
-  const params = new URLSearchParams({
-    pn: String(page),
-    pz: '100',
-    po: '1',
-    np: '1',
-    fltt: '2',
-    invt: '2',
-    fid: sortField,
-    fs,
-    fields: 'f12,f13,f14,f20,f105,f9,f23,f100',
-  });
-  const data = await emJsonp(`${API.push2}clist/get?${params}`);
-  const diff = data && data.data && data.data.diff;
-  const rows = Array.isArray(diff) ? diff : diff ? Object.values(diff) : [];
-  return {
-    total: num(data && data.data && data.data.total, 0),
-    rows: rows.map((r) => ({
-      code: String(r.f12 || ''),
-      name: stripTags(r.f14 || ''),
-      marketCap: num(r.f20) != null ? num(r.f20) / 1e8 : null,
-      profit: num(r.f105) != null ? num(r.f105) / 1e8 : null,
-      pe: num(r.f9),
-      pb: num(r.f23),
-      industry: stripTags(r.f100 || ''),
-      marketId: num(r.f13),
-    })),
-  };
-}
-
-async function getHKUSPeersFromPush2(stock, industryName) {
-  if (!industryName) throw new Error('未识别到所属行业');
-  const isHK = stock.market === 'HK';
-  const fs = isHK ? 'm:128' : 'm:105,m:106,m:107';
-  const collect = async (sortField) => {
-    const matched = [];
-    for (let page = 1; page <= 3; page++) {
-      const { rows, total } = await fetchMarketPeerPage(fs, sortField, page);
-      rows.forEach((r) => {
-        if (sameIndustry(r.industry, industryName)) matched.push(r);
-      });
-      if (matched.length >= 3 || page * 100 >= total) break;
-    }
-    return matched
-      .filter((r) => r.code && r.code !== stock.code)
-      .slice(0, 3)
-      .map((r) => ({
-        market: stock.market,
-        code: isHK ? String(r.code).padStart(5, '0') : usTencentCode(String(r.code).replace(/\..*$/, '')),
-        name: r.name,
-        marketCap: Number.isFinite(r.marketCap) ? r.marketCap : null,
-        profit: Number.isFinite(r.profit) ? r.profit : null,
-        pe: r.pe,
-        pb: r.pb,
-        quoteKey: isHK ? 'hk' + String(r.code).padStart(5, '0') : 'us' + usTencentCode(String(r.code).replace(/\..*$/, '')),
-        klineCode: isHK ? 'hk' + String(r.code).padStart(5, '0') : 'us' + String(r.code),
-      }));
-  };
-  const [cap, profit] = await Promise.all([collect('f20'), collect('f105')]);
-  const hasProfit = profit.some((p) => Number.isFinite(p.profit) && p.profit > 0);
-  return {
-    supported: true,
-    boardCode: '',
-    boardName: industryName,
-    cap,
-    profit: hasProfit ? profit : [],
-    profitPeriod: '',
-    source: '东方财富市场列表',
-    note: `按「${industryName}」行业标签匹配，覆盖可能不完整`,
-  };
+  /* push2 行业板块接口已移除，同业榜统一走东方财富数据中心（datacenter-web） */
+  return getASharePeersFromDataCenter(stock, industryName, industryCode);
 }
 
 function dcQuoteString(s) {
@@ -1826,11 +1724,9 @@ async function getHKUSPeersFromDataCenter(stock, industryName) {
 }
 
 async function getHKUSPeers(stock, industryName) {
-  try {
-    const dc = await getHKUSPeersFromDataCenter(stock, industryName);
-    if (dc && (dc.cap.length || dc.profit.length)) return dc;
-  } catch (e) {}
-  return getHKUSPeersFromPush2(stock, industryName);
+  if (!industryName) throw new Error('未识别到所属行业');
+  /* push2 市场列表已移除，港美股同业统一走东方财富数据中心 F10 */
+  return getHKUSPeersFromDataCenter(stock, industryName);
 }
 
 async function getPeers(stock, industryName, opts = {}) {

@@ -1,7 +1,7 @@
 /* ============================================================
    大宗商品数据层（轻量版）
    行情：腾讯财经 hf_* 商品批量接口（GBK，CORS *）
-   K 线：东方财富 push2his 商品 secid（日/周/月/分钟）
+   K 线：新浪外盘期货日线（周/月由日线本地聚合；分钟线暂无免费源）
    首批 6 个品种：黄金 / 白银 / WTI / 布伦特 / 铜 / 天然气
    本模块不生成综合评分，只提供行情、K 线与技术研判所需数据。
    ============================================================ */
@@ -21,6 +21,7 @@ const COMMODITY_LIST = [
     tencent: 'hf_GC',
     spot: 'hf_XAU',
     secid: '101.GC00Y',
+    sina: 'GC',
     unit: '美元/盎司',
     digits: 2,
     contract: 'COMEX 黄金连续合约',
@@ -34,6 +35,7 @@ const COMMODITY_LIST = [
     tencent: 'hf_SI',
     spot: 'hf_XAG',
     secid: '101.SI00Y',
+    sina: 'SI',
     unit: '美元/盎司',
     digits: 2,
     contract: 'COMEX 白银连续合约',
@@ -46,6 +48,7 @@ const COMMODITY_LIST = [
     group: '能源',
     tencent: 'hf_CL',
     secid: '102.CL00Y',
+    sina: 'CL',
     unit: '美元/桶',
     digits: 2,
     contract: 'NYMEX WTI 原油连续合约',
@@ -58,6 +61,7 @@ const COMMODITY_LIST = [
     group: '能源',
     tencent: 'hf_OIL',
     secid: '112.B00Y',
+    sina: 'OIL',
     unit: '美元/桶',
     digits: 2,
     contract: 'ICE 布伦特原油连续合约',
@@ -70,6 +74,7 @@ const COMMODITY_LIST = [
     group: '工业金属',
     tencent: 'hf_HG',
     secid: '101.HG00Y',
+    sina: 'HG',
     unit: '美元/磅',
     digits: 4,
     contract: 'COMEX 铜连续合约',
@@ -82,6 +87,7 @@ const COMMODITY_LIST = [
     group: '能源',
     tencent: 'hf_NG',
     secid: '102.NG00Y',
+    sina: 'NG',
     unit: '美元/百万英热',
     digits: 3,
     contract: 'NYMEX 天然气连续合约',
@@ -253,34 +259,73 @@ function getCommodityQuote(stock, force = false) {
 
 /* ---------------- K 线 ---------------- */
 
+/* 新浪外盘期货日线列序：date/open/high/low/close/volume（与腾讯日线的开收高低量不同） */
+function parseSinaFuturesDaily(rows) {
+  return (Array.isArray(rows) ? rows : [])
+    .map((r) => ({
+      date: String(r && r.date || ''),
+      open: num(r && r.open),
+      high: num(r && r.high),
+      low: num(r && r.low),
+      close: num(r && r.close),
+      volume: num(r && r.volume, 0),
+    }))
+    .filter((r) => Number.isFinite(r.close) && r.date);
+}
+
+/* 周/月由日线本地聚合：首开、末收、区间高低、累计量；日线原样返回 */
+function aggregateCommodityKlines(points, period) {
+  if (period === 'day' || !points.length) return points;
+  const bucket = (date) => {
+    const s = String(date).slice(0, 10);
+    if (period === 'month') return s.slice(0, 7);
+    const d = new Date(s + 'T00:00:00Z');
+    if (Number.isNaN(d.getTime())) return s;
+    const day = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() - day + 1);
+    return d.toISOString().slice(0, 10);
+  };
+  const out = [];
+  let cur = null;
+  points.forEach((p) => {
+    const key = bucket(p.date);
+    if (!cur || cur.key !== key) {
+      if (cur) out.push(cur.point);
+      cur = { key, point: { ...p } };
+    } else {
+      cur.point.high = Math.max(cur.point.high, p.high);
+      cur.point.low = Math.min(cur.point.low, p.low);
+      cur.point.close = p.close;
+      cur.point.volume += p.volume;
+    }
+  });
+  if (cur) out.push(cur.point);
+  return out;
+}
+
 function getCommodityKline(stock, period = 'day') {
   const def = commodityByKey(stock && (stock.code || stock.rawCode));
   if (!def) return Promise.reject(new Error('未知的大宗商品品种'));
   const p = normalizeKlinePeriod(period);
   const count = KLINE_COUNT[p] || 320;
-  return cached(`commodity:kline:${p}:${def.secid}`, klineTtl(p), async () => {
-    const params = new URLSearchParams({
-      secid: def.secid,
-      fields1: 'f1,f2,f3,f4,f5,f6',
-      fields2: 'f51,f52,f53,f54,f55,f56',
-      klt: String(EM_KLT[p]),
-      /* 商品无复权概念，传 1 与东财默认口径一致，页面不展示「前复权」字样 */
-      fqt: '1',
-      beg: emBegDate(p),
-      end: '20500101',
-      lmt: String(count),
-    });
-    const data = await emJsonp(`${API.emKline}?${params}`);
-    const lines = data && data.data && data.data.klines;
-    if (!Array.isArray(lines) || !lines.length) throw new Error('商品 K 线数据暂不可用');
-    const points = parseEmKlines(lines.slice(-count));
+  return cached(`commodity:kline:${p}:${def.key}`, klineTtl(p), async () => {
+    /* 新浪外盘期货只提供日线，分钟线无免费替代源，明确降级 */
+    if (isIntradayPeriod(p)) throw new Error('商品分钟线暂不可用，请切换日/周/月');
+    const varName = '__sl_fut_' + Math.random().toString(36).slice(2, 9);
+    const symbol = encodeURIComponent(def.sina || def.code);
+    const url = `https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20${varName}=/GlobalFuturesService.getGlobalFuturesDailyKLine?symbol=${symbol}`;
+    const rows = await fetchScriptVar(url, varName, 15000);
+    const daily = parseSinaFuturesDaily(rows);
+    if (daily.length < 5) throw new Error('商品 K 线数据不足');
+    const need = p === 'month' ? count * 22 : p === 'week' ? count * 5 : count;
+    const points = aggregateCommodityKlines(daily.slice(-need), p).slice(-count);
     if (points.length < 5) throw new Error('商品 K 线数据不足');
     return {
-      key: 'commodity:' + def.secid,
+      key: 'commodity:' + def.key,
       period: p,
       points,
       metrics: p === 'day' ? klineMetrics(points) : null,
-      source: '东方财富',
+      source: '新浪财经',
     };
   });
 }

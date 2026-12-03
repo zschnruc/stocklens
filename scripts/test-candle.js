@@ -434,6 +434,9 @@ function auditCandlestick(html, expectBars) {
   const emParsed = parseEmKlines(['2026-11-17,10,12,13,9,500', '2026-11-18,12,11,13,10,400']);
   check('东财 klines 解析列序正确（开收高低量）', emParsed.length === 2 && emParsed[0].open === 10 && emParsed[0].close === 12 && emParsed[0].high === 13 && emParsed[0].low === 9 && emParsed[0].volume === 500);
   check('东财 klines 脏行被过滤', parseEmKlines(['bad,row', '2026-11-17,10,12,13,9,500']).length === 1);
+  const tMin = parseTencentMinKlines([['202612031325', '55.31', '55.23', '55.31', '55.19', '15194', {}, '1.43']]);
+  check('腾讯分钟线列序与时间格式化', tMin.length === 1 && tMin[0].date === '2026-12-03 13:25' && tMin[0].open === 55.31 && tMin[0].close === 55.23 && tMin[0].high === 55.31 && tMin[0].low === 55.19);
+  check('腾讯分钟线脏行被过滤', parseTencentMinKlines([['bad'], ['202612031325', '55.31', '55.23', '55.31', '55.19', '15194']]).length === 1);
 
   console.log('美股财务长表透视（v1.8，离线纯函数）');
   const usRow = (report, date, type, label, name, amount, yoy = null) => ({
@@ -788,7 +791,19 @@ function auditCandlestick(html, expectBars) {
   );
   check('铜按 4 位小数展示', fmtCommodityPrice(5.5015, COMMODITY_BY_KEY.get('copper')) === '5.5015');
   check('商品市场标签与币种', marketLabel('COMMODITY') === '商品' && currencyOf('COMMODITY') === 'USD');
-  check('商品 K 线支持日/周/月/分钟（复用 EM_KLT）', ['day', 'week', 'month', '60m', '15m', '5m'].every((p) => Number.isFinite(EM_KLT[p])));
+  check('商品 K 线已切新浪日线（含布伦特 OIL 映射）', ['GC', 'SI', 'CL', 'OIL', 'HG', 'NG'].every((s) => COMMODITY_LIST.some((c) => c.sina === s)));
+  const sinaRows = [
+    { date: '2026-11-17', open: '10', high: '13', low: '9', close: '12', volume: '500' },
+    { date: '2026-11-18', open: '12', high: '14', low: '11', close: '11', volume: '400' },
+  ];
+  const sinaParsed = parseSinaFuturesDaily(sinaRows);
+  check('新浪期货日线解析列序正确（开高低收量）', sinaParsed[0].open === 10 && sinaParsed[0].high === 13 && sinaParsed[0].low === 9 && sinaParsed[0].close === 12 && sinaParsed[0].volume === 500);
+  check('新浪期货脏行被过滤', parseSinaFuturesDaily([{ date: 'bad' }].concat(sinaRows)).length === 2);
+  const commWeekly = aggregateCommodityKlines(sinaParsed, 'week');
+  check('商品周线本地聚合：首开末收、区间高低、累计量', commWeekly.length === 1 && commWeekly[0].open === 10 && commWeekly[0].close === 11 && commWeekly[0].high === 14 && commWeekly[0].low === 9 && commWeekly[0].volume === 900);
+  let commMinErr = '';
+  try { await getCommodityKline({ code: 'gold' }, '5m'); } catch (e) { commMinErr = e.message || ''; }
+  check('商品分钟线明确降级且不发请求', /暂不可用/.test(commMinErr));
 
   console.log('K 线视图窗口（v1.9，离线纯函数）');
   const vz = candleClampView({ count: 500, endOffset: -3 }, 240, 120);
@@ -1006,6 +1021,39 @@ function auditCandlestick(html, expectBars) {
     return /startsWith\('#\/timing'\)/.test(main) && /goTimingWorkbench/.test(main) && /runTimingWorkbenchFlow/.test(main) && /action === 'timing-workbench'/.test(main);
   })());
   check('工作台挂载：模板含顶栏入口', /data-action="timing-workbench"/.test(fs.readFileSync(path.join(root, 'src', 'template.html'), 'utf8')));
+
+  console.log('第三方凭据本机存储（v2.9，离线纯函数）');
+  {
+    const savedStorage = global.localStorage;
+    const data = new Map();
+    global.localStorage = {
+      getItem: (k) => (data.has(k) ? data.get(k) : null),
+      setItem: (k, v) => { data.set(k, String(v)); },
+      removeItem: (k) => { data.delete(k); },
+      key: (i) => Array.from(data.keys())[i] || null,
+      get length() { return data.size; },
+    };
+    const noFh = await getFinnhubRecommendation({ market: 'US', code: 'AAPL' });
+    check('未配置 Finnhub Key 时评级维度降级且不发请求', noFh.supported === false && /未配置/.test(noFh.reason || ''));
+    const noFmp = await getFMPPriceTarget({ market: 'US', code: 'AAPL' });
+    check('未配置 FMP Key 时目标价维度降级且不发请求', noFmp.supported === false && /未配置/.test(noFmp.reason || ''));
+    setVendorKey('fh', '  test-fh-key  ');
+    setVendorKey('fmp', 'test-fmp-key');
+    check('凭据去空白后仅写入本机 localStorage', getVendorKey('fh') === 'test-fh-key' && getVendorKey('fmp') === 'test-fmp-key' && data.has('sl:vendor:fh') && data.has('sl:vendor:fmp'));
+    setVendorKey('fh', '');
+    check('清空凭据后恢复未配置状态', getVendorKey('fh') === '' && !data.has('sl:vendor:fh'));
+    if (savedStorage === undefined) delete global.localStorage;
+    else global.localStorage = savedStorage;
+  }
+  check('凭据不随产物分发：源码与产物均无硬编码 Key 编码', (() => {
+    const api = fs.readFileSync(path.join(src, '10-api.js'), 'utf8');
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    return !/SL_VENDOR_CFG|slVendorValue|vendor-keys/.test(api + html) && !/TERMINAL_PROMPT/.test(html);
+  })());
+  check('产物不含 push2 域名请求（v2.9）', (() => {
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    return !/push2\.eastmoney\.com|push2his\.eastmoney\.com/.test(html);
+  })());
 
   console.log(failures ? `\n${failures} 项失败` : '\n全部通过');
   process.exit(failures ? 1 : 0);

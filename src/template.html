@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="研值 StockLens：聚合个股与行业研报、同业龙头对比，用四维打分给出可解释的股票研判。覆盖 A 股、港股、美股。">
+<meta name="description" content="研值 StockLens：聚合个股与行业研报、同业龙头对比，用五维打分给出可解释的股票研判。覆盖 A 股、港股、美股。">
 <title>研值 StockLens · 股票研报与研判</title>
 <script>
 try {
@@ -55,6 +55,9 @@ try {
       <button class="icon-btn" type="button" data-action="toggle-theme" title="切换明暗主题" aria-label="切换明暗主题">
         <span class="ico" data-icon="moon"></span>
       </button>
+      <button class="icon-btn" type="button" data-action="settings" id="settingsBtn" title="本机设置 · 第三方 API Key" aria-label="打开本机设置">
+        <span class="ico" data-icon="lock"></span>
+      </button>
     </div>
   </div>
 </header>
@@ -71,7 +74,7 @@ try {
       </div>
     </div>
     <div class="footer-meta">
-      <p>数据来源：腾讯财经 · 东方财富公开接口</p>
+      <p>数据来源：腾讯财经 · 东方财富 · 新浪财经公开接口</p>
       <p>研值 StockLens __SL_VERSION__ · 构建于 __SL_BUILD_TIME__</p>
       <p>本工具仅供研究学习，评分不构成投资建议。市场有风险，投资需谨慎。</p>
     </div>

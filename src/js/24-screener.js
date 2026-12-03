@@ -1,6 +1,6 @@
 /* ============================================================
    Screener — A 股热门榜单批量评分（反向选股）
-   纯前端：候选池来自东财 push2 榜单，四维数据复用既有 API 层，
+   纯前端：候选池来自新浪 A 股成交额榜，四维数据复用既有 API 层，
    逐只调用 computeScore，缺失维度按既有降级逻辑处理，不臆造分数。
    ============================================================ */
 'use strict';
@@ -15,28 +15,15 @@ const SCREENER_POOL_TTL = 5 * 60 * 1000;
 function getScreenerCandidates(size = SCREENER_DEFAULT_SIZE) {
   const n = clamp(Math.round(Number(size) || SCREENER_DEFAULT_SIZE), 10, 100);
   return cached(`screener-candidates:${n}`, SCREENER_POOL_TTL, async () => {
-    const params = new URLSearchParams({
-      pn: '1',
-      pz: String(n),
-      po: '1',
-      np: '1',
-      fltt: '2',
-      invt: '2',
-      fid: 'f6',
-      fs: 'm:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23',
-      fields: 'f12,f13,f14,f6,f20',
-    });
-    const data = await emJsonp(`${API.push2}clist/get?${params}`);
-    const diff = data && data.data && data.data.diff;
-    const rows = Array.isArray(diff) ? diff : diff ? Object.values(diff) : [];
+    const rows = await fetchSinaRank('hs_a', 'amount', n);
     return rows
-      .map(normalizeScreenerRow)
+      .map((r) => normalizeScreenerRow(sinaRankToEm(r)))
       .filter(Boolean)
       .slice(0, n);
   });
 }
 
-/* 纯函数：push2 榜单行 → 可复用 stock 对象 */
+/* 纯函数：榜单行 → 可复用 stock 对象 */
 function normalizeScreenerRow(r) {
   if (!r) return null;
   const code = String(r.f12 || '').replace(/\D/g, '').slice(0, 6);

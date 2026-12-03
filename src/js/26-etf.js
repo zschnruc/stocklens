@@ -145,28 +145,15 @@ function normalizeEtfRow(r) {
   };
 }
 
-/* 东财 ETF 榜单（b:MK0021 为场内基金板块），按成交额排序。
-   f12代码 f13市场 f14名称 f2现价 f3涨跌 f6成交额 f20规模(元)
+/* 新浪 ETF 榜（etf_hq_fund 为场内基金），按成交额排序。
+   经 sinaRankToEm 对齐字段后复用 normalizeEtfRow。
    scope 用于区分首页热门榜与高分榜候选池，避免不同 size 共用缓存键。 */
 function getEtfBoard(size = ETF_BOARD_SIZE, scope = 'board', force = false) {
   const n = clamp(Math.round(Number(size) || ETF_BOARD_SIZE), 5, 100);
   return cached(`etf-${scope}:${n}`, ETF_BOARD_TTL, async () => {
-    const params = new URLSearchParams({
-      pn: '1',
-      pz: String(n),
-      po: '1',
-      np: '1',
-      fltt: '2',
-      invt: '2',
-      fid: 'f6',
-      fs: 'b:MK0021',
-      fields: 'f12,f13,f14,f2,f3,f6,f20',
-    });
-    const data = await emJsonp(`${API.push2}clist/get?${params}`);
-    const diff = data && data.data && data.data.diff;
-    const rows = Array.isArray(diff) ? diff : diff ? Object.values(diff) : [];
+    const rows = await fetchSinaRank('etf_hq_fund', 'amount', n);
     return rows
-      .map(normalizeEtfRow)
+      .map((r) => normalizeEtfRow(sinaRankToEm(r)))
       .filter((s) => s && Number.isFinite(s.price))
       .slice(0, n);
   }, force);
