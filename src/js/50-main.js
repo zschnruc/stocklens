@@ -776,6 +776,7 @@ function bindCoreData(token, quote) {
       if (token !== state.token) return;
       markCoreSettled('financials', financials);
       renderFinancialSection(financials, stock.market);
+      loadFundamentalDeep(stock, financials, token);
     })
     .catch((err) => {
       if (token !== state.token) return;
@@ -817,6 +818,20 @@ function bindCoreData(token, quote) {
       state.profileReady = true;
       maybeStartIndustry();
     });
+}
+
+/* FR-23 深度体检后置补齐：三表与估值到位后重绘财务卡并刷新评分，
+   让「现金流含金量 / 资产质量」子项参与盈利维度；失败静默降级，不影响核心财务卡。 */
+function loadFundamentalDeep(stock, financials, token) {
+  if (!stock || stock.market !== 'A' || !financials || !financials.supported) return;
+  getFundamentalDeep(stock)
+    .then((deep) => {
+      if (token !== state.token || !deep) return;
+      financials.deep = deep;
+      renderFinancialSection(financials, stock.market);
+      refreshScore();
+    })
+    .catch(() => {});
 }
 
 function setIndustryBadge(name) {
@@ -1443,6 +1458,7 @@ function retrySection(key) {
         if (token !== state.token) return;
         markCoreSettled('financials', data);
         renderFinancialSection(data, stock.market);
+        loadFundamentalDeep(stock, data, token);
       })
       .catch((err) => {
         if (token !== state.token) return;

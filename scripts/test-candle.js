@@ -1055,6 +1055,89 @@ function auditCandlestick(html, expectBars) {
     return !/push2\.eastmoney\.com|push2his\.eastmoney\.com/.test(html);
   })());
 
+  console.log('基本面体检（v2.10，离线纯函数）');
+  const mkBalance = (date, ar, inv, assets, liab, equity) => ({
+    REPORT_DATE: date, DATE_TYPE_CODE: '004',
+    ACCOUNTS_RECE: ar, INVENTORY: inv, TOTAL_ASSETS: assets, TOTAL_LIABILITIES: liab, TOTAL_EQUITY: equity,
+  });
+  const mkIncome = (date, profit, rev) => ({
+    REPORT_DATE: date, DATE_TYPE_CODE: '004', PARENT_NETPROFIT: profit, TOTAL_OPERATE_INCOME: rev,
+  });
+  const mkCash = (date, ocf, capex) => ({
+    REPORT_DATE: date, DATE_TYPE_CODE: '004', NETCASH_OPERATE: ocf, CONSTRUCT_LONG_ASSET: capex,
+  });
+
+  /* 现金流含金量：净现比 1.2 → 高分；利润为负时不计算 */
+  const cashGood = cashQualityCheck({
+    income: [mkIncome('2025-09-30', 100, 1000), mkIncome('2026-09-30', 110, 1100)],
+    cash: [mkCash('2025-09-30', 120, 30), mkCash('2026-09-30', 132, 40)],
+  });
+  const cashWeak = cashQualityCheck({
+    income: [mkIncome('2026-09-30', 110, 1100)],
+    cash: [mkCash('2026-09-30', 22, 10)],
+  });
+  check('净现比 1.2 得高分且识别连续达标期数', cashGood && cashGood.ratio === 1.2 && cashGood.streak === 2 && cashGood.score >= 90);
+  check('净现比 0.2 显著低于达标线', cashWeak && cashWeak.score < 40 && cashWeak.level === 'weak');
+  check('缺现金流序列时现金流子项不伪造', cashQualityCheck({ income: [], cash: [] }) === null);
+
+  /* 资产质量：应收增速远超营收且占比达标 → 预警；无应收存货科目 → 无数据 */
+  const assetRisk = assetQualityCheck({
+    balance: [mkBalance('2025-09-30', 100, 300, 5000, 2000, 3000), mkBalance('2026-09-30', 180, 310, 5200, 2100, 3100)],
+    income: [mkIncome('2025-09-30', 100, 1000), mkIncome('2026-09-30', 100, 1100)],
+  });
+  const assetNone = assetQualityCheck({
+    balance: [mkBalance('2025-09-30', null, null, 5000, 2000, 3000), mkBalance('2026-09-30', null, null, 5200, 2100, 3100)],
+    income: [mkIncome('2025-09-30', 100, 1000), mkIncome('2026-09-30', 100, 1100)],
+  });
+  check('应收增速 80% 远超营收 10% 触发预警', assetRisk && assetRisk.level === 'risk' && assetRisk.warnings.length === 1);
+  check('无应收存货科目时资产质量判定为无数据', assetNone === null);
+
+  /* 杜邦：净利率 10% × 周转 0.5 × 乘数 4 = 20%，判定杠杆驱动 */
+  const dup = dupontCheck({
+    balance: [mkBalance('2026-09-30', 10, 20, 1000, 750, 250)],
+    income: [{ REPORT_DATE: '2026-09-30', DATE_TYPE_CODE: '001', PARENT_NETPROFIT: 50, TOTAL_OPERATE_INCOME: 500 }],
+  });
+  check('杜邦三因子乘积等于还原 ROE', dup && Math.abs(dup.roe - 20) < 0.01 && dup.driver === '杠杆驱动');
+
+  /* 估值分位：当前 PE 为样本最高 → 100 分位；PEG = PE ÷ 净利增速 */
+  const valHi = valuationCheck(
+    { valuation: [
+      { TRADE_DATE: '2022-01-04', PE_TTM: 10, PB_MRQ: 1 },
+      { TRADE_DATE: '2023-01-04', PE_TTM: 20, PB_MRQ: 2 },
+      { TRADE_DATE: '2026-12-03', PE_TTM: 30, PB_MRQ: 3 },
+    ] },
+    { profitYoY: 20 }
+  );
+  check('PE 处于样本最高位时历史分位为 100', valHi && valHi.pePercentile === 100 && valHi.samples === 3);
+  check('PEG 由 PE ÷ 净利增速自算', valHi && Math.abs(valHi.peg - 1.5) < 1e-9);
+
+  /* 一致预期修正：上调 1 / 下调 1 / 持平 1 → 中性 55 分 */
+  const rev = consensusCheck([
+    { ratingPrev: 2, ratingCur: 3, eps: 1, epsNext: 1.2 },
+    { ratingPrev: 3, ratingCur: 2, eps: 1, epsNext: 1.2 },
+    { ratingPrev: 2, ratingCur: 2, eps: 1, epsNext: 1.2 },
+  ]);
+  const revUp = consensusCheck([{ ratingPrev: 1, ratingCur: 3, eps: 1, epsNext: 1.2 }]);
+  check('评级上调下调各一时预期修正回到中性', rev && rev.up === 1 && rev.down === 1 && rev.score === 55);
+  check('评级上调时预期修正子项高于中性', revUp && revUp.score > 55);
+  check('只有首次覆盖时不计入预期修正', ((consensusCheck([{ ratingPrev: null, ratingCur: 3 }]) || {}).score || null) === null);
+
+  /* 接入评分：有现金流数据时盈利维度出现现金流依据 */
+  const finWithDeep = scoreFinancial({
+    financials: {
+      supported: true, revenueYoY: 10, profitYoY: 12, roe: 12, period: '2026三季报',
+      deep: {
+        income: [mkIncome('2025-09-30', 100, 1000), mkIncome('2026-09-30', 110, 1100)],
+        cash: [mkCash('2025-09-30', 120, 30), mkCash('2026-09-30', 132, 40)],
+        balance: [mkBalance('2025-09-30', 100, 300, 5000, 2000, 3000), mkBalance('2026-09-30', 180, 310, 5200, 2100, 3100)],
+      },
+    },
+  });
+  check('盈利维度接入现金流与资产质量子项', finWithDeep.available && /现金流含金量/.test(finWithDeep.reasons.join('')) && /资产质量/.test(finWithDeep.reasons.join('')));
+  check('无深度数据时盈利维度沿用原口径不降级', scoreFinancial({
+    financials: { supported: true, revenueYoY: 10, profitYoY: 12, roe: 12, period: '2026三季报' },
+  }).available);
+
   console.log(failures ? `\n${failures} 项失败` : '\n全部通过');
   process.exit(failures ? 1 : 0);
 })();

@@ -189,6 +189,11 @@ function scoreReports(data, quote) {
     ], 22);
   }
 
+  /* FR-23 预期修正子项：同一批研报里评级被上调 / 下调的家数，识别卖方态度转向。
+     仅在存在「上次评级」时才计入，避免只有首次覆盖时误判为一致。 */
+  const consensus = consensusCheck(list);
+  const revisionScore = consensus && Number.isFinite(consensus.score) ? consensus.score : null;
+
   /* FR-18.1：有值才计入权重，避免评级缺失时把已得分子按 0.75 分母稀释 */
   let sum = 0;
   let weight = 0;
@@ -204,8 +209,19 @@ function scoreReports(data, quote) {
     sum += targetScore * 0.25;
     weight += 0.25;
   }
+  if (revisionScore !== null) {
+    sum += revisionScore * 0.15;
+    weight += 0.15;
+  }
   const score = weight > 0 ? Math.round(sum / weight) : null;
   const reasons = [`近 6 个月共 ${list.length} 篇研报，覆盖度打分 ${coverage}。`];
+  if (revisionScore !== null) {
+    reasons.push(
+      `可比较评级的 ${consensus.total} 篇中，上调 ${consensus.up} 篇、下调 ${consensus.down} 篇，预期修正子项 ${revisionScore}。`
+    );
+  } else {
+    reasons.push('缺少上次评级记录，预期修正子项不计入。');
+  }
   if (rated.length) {
     reasons.push(`已评级 ${rated.length} 篇：买入/增持 ${buys} 篇，中性 ${neutrals} 篇，减持/卖出 ${sells} 篇；按近 30 天加权，评级均值 ${Math.round(rating)}。`);
   } else {
@@ -218,6 +234,239 @@ function scoreReports(data, quote) {
   }
   const note = `近 6 个月 ${list.length} 篇 · 买入/增持 ${buys} 篇${targetUpside !== null ? ` · 目标空间 ${fmtPct(targetUpside)}` : ''}`;
   return { available: true, score, note, reasons };
+}
+
+/* FR-23 基本面体检：三表序列 → 现金流含金量 / 资产质量 / 杜邦拆解 / 估值分位。
+   输入是 10-api 拉回的升序报表序列，全部纯函数；缺数据返回 null，由上层降级不臆造。
+   设计原则：只打「别的维度没覆盖到」的信息——杜邦只解释 ROE 来源、不单独计分，
+   避免与盈利维度的 ROE 子项重复计价。 */
+
+function deepPeriodDate(row) {
+  return String((row && row.REPORT_DATE) || '').slice(0, 10);
+}
+
+/* 报表日期减一年：2026-09-30 → 2025-09-30，用于「同期对同期」同比 */
+function deepPrevYear(date) {
+  const s = String(date || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '';
+  return String(Number(s.slice(0, 4)) - 1) + s.slice(4);
+}
+
+function deepSeriesMap(rows) {
+  const map = new Map();
+  (Array.isArray(rows) ? rows : []).forEach((r) => {
+    const d = deepPeriodDate(r);
+    if (d && !map.has(d)) map.set(d, r);
+  });
+  return map;
+}
+
+function deepLatest(rows) {
+  const arr = Array.isArray(rows) ? rows : [];
+  return arr.length ? arr[arr.length - 1] : null;
+}
+
+function deepMedian(values) {
+  const arr = (Array.isArray(values) ? values : []).filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
+  if (!arr.length) return null;
+  const mid = Math.floor(arr.length / 2);
+  return arr.length % 2 ? arr[mid] : (arr[mid - 1] + arr[mid]) / 2;
+}
+
+/* 分位：历史样本中不高于当前值的比例（0=历史最低，100=历史最高） */
+function deepPercentile(values, current) {
+  const arr = (Array.isArray(values) ? values : []).filter((n) => Number.isFinite(n));
+  if (!arr.length || !Number.isFinite(current)) return null;
+  let below = 0;
+  arr.forEach((v) => {
+    if (v <= current) below += 1;
+  });
+  return Math.round((below / arr.length) * 100);
+}
+
+/* 现金流含金量：净现比（经营现金流 ÷ 归母净利）+ 自由现金流 + 连续达标期数。
+   利润是观点，现金是事实——净现比长期 < 1 说明利润没变成钱。 */
+function cashQualityCheck(deep) {
+  if (!deep || !Array.isArray(deep.cash) || !Array.isArray(deep.income)) return null;
+  const incomeMap = deepSeriesMap(deep.income);
+  const rows = [];
+  deep.cash.forEach((c) => {
+    const date = deepPeriodDate(c);
+    const inc = incomeMap.get(date);
+    const ocf = num(c.NETCASH_OPERATE);
+    const profit = num(inc && inc.PARENT_NETPROFIT);
+    if (!Number.isFinite(ocf) || !Number.isFinite(profit) || profit <= 0) return;
+    rows.push({
+      date,
+      ocf,
+      profit,
+      ratio: ocf / profit,
+      capex: num(c.CONSTRUCT_LONG_ASSET),
+      type: String(c.DATE_TYPE_CODE || ''),
+    });
+  });
+  if (!rows.length) return null;
+  const annual = rows.filter((r) => r.type === '001');
+  const base = annual.length ? annual[annual.length - 1] : rows[rows.length - 1];
+  const latest = rows[rows.length - 1];
+  let streak = 0;
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    if (rows[i].ratio >= 0.8) streak += 1;
+    else break;
+  }
+  const fcf = Number.isFinite(base.capex) ? base.ocf - base.capex : null;
+  const raw = band(base.ratio, [
+    [1.5, 100], [1.2, 95], [1.0, 88], [0.8, 76], [0.6, 58], [0.3, 34],
+  ], 14);
+  const score = Math.round(clamp(raw + (streak >= 4 ? 4 : 0), 0, 100));
+  const reasons = [
+    `${base.date} 经营现金流 ${fmtMoneyCNY(base.ocf)}，归母净利 ${fmtMoneyCNY(base.profit)}，净现比 ${base.ratio.toFixed(2)}。`,
+    fcf !== null
+      ? `自由现金流（经营现金流 − 购建长期资产）${fmtMoneyCNY(fcf)}。`
+      : '未披露购建长期资产，自由现金流不计算。',
+    `连续 ${streak} 个报告期净现比 ≥ 0.8。`,
+  ];
+  return {
+    score,
+    ratio: base.ratio,
+    latestRatio: latest.ratio,
+    streak,
+    fcf,
+    date: base.date,
+    level: base.ratio >= 1 ? 'good' : base.ratio >= 0.7 ? 'ok' : 'weak',
+    reasons,
+  };
+}
+
+/* 资产质量：应收 / 存货增速是否显著快于营收（「增收不增现金」的早期信号）。
+   小基数会放大百分比噪音，故先做重要性门槛（应收占营收 3%、存货占营收 5%）。 */
+function assetQualityCheck(deep) {
+  if (!deep || !Array.isArray(deep.balance) || !Array.isArray(deep.income)) return null;
+  const balanceMap = deepSeriesMap(deep.balance);
+  const incomeMap = deepSeriesMap(deep.income);
+  const latest = deepLatest(deep.balance);
+  if (!latest) return null;
+  const date = deepPeriodDate(latest);
+  const prevDate = deepPrevYear(date);
+  const bPrev = balanceMap.get(prevDate);
+  const inc = incomeMap.get(date);
+  const incPrev = incomeMap.get(prevDate);
+  if (!bPrev || !inc || !incPrev) return null;
+  const rev = num(inc.TOTAL_OPERATE_INCOME);
+  const revPrev = num(incPrev.TOTAL_OPERATE_INCOME);
+  if (!Number.isFinite(rev) || !Number.isFinite(revPrev) || rev <= 0 || revPrev <= 0) return null;
+  const revGrowth = (rev / revPrev - 1) * 100;
+  const ar = num(latest.ACCOUNTS_RECE);
+  const arPrev = num(bPrev.ACCOUNTS_RECE);
+  const inv = num(latest.INVENTORY);
+  const invPrev = num(bPrev.INVENTORY);
+  const arGrowth = ar > 0 && arPrev > 0 ? (ar / arPrev - 1) * 100 : null;
+  const invGrowth = inv > 0 && invPrev > 0 ? (inv / invPrev - 1) * 100 : null;
+  const arWeight = ar > 0 ? (ar / rev) * 100 : 0;
+  const invWeight = inv > 0 ? (inv / rev) * 100 : 0;
+  /* 保险/银行等无应收存货科目，或缺少去年同期：判定为「无数据」而不是「正常」 */
+  if (arGrowth === null && invGrowth === null) return null;
+  const warnings = [];
+  let level = 'ok';
+  if (arGrowth !== null && arWeight >= 3 && revGrowth > -5 && arGrowth - revGrowth > 20) {
+    warnings.push(`应收账款同比 ${fmtPct(arGrowth)}（占营收 ${arWeight.toFixed(1)}%），快于营收 ${fmtPct(revGrowth)}`);
+    level = arGrowth - revGrowth > 50 ? 'risk' : 'watch';
+  }
+  if (invGrowth !== null && invWeight >= 5 && revGrowth > -5 && invGrowth - revGrowth > 20) {
+    warnings.push(`存货同比 ${fmtPct(invGrowth)}（占营收 ${invWeight.toFixed(1)}%），快于营收 ${fmtPct(revGrowth)}`);
+    level = invGrowth - revGrowth > 50 ? 'risk' : level === 'risk' ? 'risk' : 'watch';
+  }
+  const score = clamp(100 - (level === 'risk' ? 45 : level === 'watch' ? 22 : 0), 20, 100);
+  const reasons = [
+    `${date} 营收同比 ${fmtPct(revGrowth)}。`,
+    arGrowth !== null
+      ? `应收账款同比 ${fmtPct(arGrowth)}（占营收 ${arWeight.toFixed(1)}%），存货同比 ${invGrowth !== null ? fmtPct(invGrowth) : '—'}。`
+      : '应收 / 存货未披露或缺少去年同期，资产质量子项不计入。',
+  ];
+  if (warnings.length) reasons.push(`预警：${warnings.join('；')}。`);
+  return { score, level, revGrowth, arGrowth, invGrowth, arWeight, invWeight, warnings, date, reasons };
+}
+
+/* 杜邦拆解：ROE = 净利率 × 资产周转率 × 权益乘数。只解释来源，不参与计分。 */
+function dupontCheck(deep) {
+  if (!deep || !Array.isArray(deep.balance) || !Array.isArray(deep.income)) return null;
+  const b = deepLatest(deep.balance);
+  const i = deepLatest(deep.income);
+  if (!b || !i) return null;
+  const assets = num(b.TOTAL_ASSETS);
+  const equity = num(b.TOTAL_EQUITY);
+  const liabilities = num(b.TOTAL_LIABILITIES);
+  const profit = num(i.PARENT_NETPROFIT);
+  const rev = num(i.TOTAL_OPERATE_INCOME);
+  if (!(assets > 0) || !(rev > 0)) return null;
+  const type = String(i.DATE_TYPE_CODE || '');
+  const annualize = type === '001' ? 1 : type === '002' ? 2 : type === '003' ? 4 : type === '004' ? 4 / 3 : 1;
+  const netMargin = Number.isFinite(profit) ? (profit / rev) * 100 : null;
+  const turnover = (rev * annualize) / assets;
+  const leverage = equity > 0 ? assets / equity : null;
+  const roe = netMargin !== null && leverage ? netMargin * turnover * leverage : null;
+  let driver = '均衡驱动';
+  if (leverage !== null && leverage >= 4) driver = '杠杆驱动';
+  else if (netMargin !== null && netMargin >= 15) driver = '利润率驱动';
+  else if (turnover >= 1) driver = '周转驱动';
+  return {
+    date: deepPeriodDate(i),
+    netMargin,
+    turnover,
+    leverage,
+    roe,
+    debtRatio: assets > 0 && Number.isFinite(liabilities) ? (liabilities / assets) * 100 : null,
+    driver,
+  };
+}
+
+/* 估值分位：PE/PB 在过去约 5 年日频样本中的位置，配合 PEG 判断「贵不贵」。
+   绝对 PE 高低没有意义，分位才有；PEG 自算（PE ÷ 净利增速）而非用厂商字段，口径可解释。 */
+function valuationCheck(deep, financials) {
+  const rows = (deep && deep.valuation) || [];
+  if (!Array.isArray(rows) || !rows.length) return null;
+  const pes = rows.map((r) => num(r.PE_TTM)).filter((n) => Number.isFinite(n) && n > 0);
+  const pbs = rows.map((r) => num(r.PB_MRQ)).filter((n) => Number.isFinite(n) && n > 0);
+  const last = rows[rows.length - 1];
+  const pe = num(last && last.PE_TTM);
+  const pb = num(last && last.PB_MRQ);
+  if (!(pe > 0) && !(pb > 0)) return null;
+  const growth = financials ? financials.profitYoY : null;
+  const peg = pe > 0 && Number.isFinite(growth) && growth > 0 ? pe / growth : null;
+  const pePct = pe > 0 ? deepPercentile(pes, pe) : null;
+  const pbPct = pb > 0 ? deepPercentile(pbs, pb) : null;
+  return {
+    date: String((last && last.TRADE_DATE) || '').slice(0, 10),
+    pe: pe > 0 ? pe : null,
+    pb: pb > 0 ? pb : null,
+    pePercentile: pePct,
+    pbPercentile: pbPct,
+    peg,
+    samples: pes.length,
+    note:
+      pePct === null
+        ? ''
+        : pePct <= 20
+          ? '估值处于近 5 年偏低区间'
+          : pePct >= 80
+            ? '估值处于近 5 年偏高区间'
+            : '估值处于近 5 年中枢附近',
+  };
+}
+
+/* 一致预期修正：同一批研报里，评级相比上次被上调/下调的家数。
+   这是「预期差」最直接的代理——比静态评级均值更早反映卖方态度转向。 */
+function consensusCheck(list) {
+  const rows = (Array.isArray(list) ? list : []).filter((r) => r && Number.isFinite(r.ratingCur));
+  const withPrev = rows.filter((r) => Number.isFinite(r.ratingPrev));
+  const epsNow = deepMedian(rows.map((r) => r.eps));
+  const epsNext = deepMedian(rows.map((r) => r.epsNext));
+  if (!withPrev.length) return epsNow !== null ? { epsNow, epsNext, up: null, down: null, score: null } : null;
+  const up = withPrev.filter((r) => r.ratingCur > r.ratingPrev).length;
+  const down = withPrev.filter((r) => r.ratingCur < r.ratingPrev).length;
+  const net = (up - down) / withPrev.length;
+  const score = Math.round(clamp(55 + net * 45, 10, 100));
+  return { epsNow, epsNext, up, down, total: withPrev.length, score };
 }
 
 function scoreFinancial(data) {
@@ -235,10 +484,14 @@ function scoreFinancial(data) {
   const rev = growthScore(f.revenueYoY);
   const profit = growthScore(f.profitYoY);
   const roe = roeScore(f.roe);
+  const cash = cashQualityCheck(f.deep);
+  const asset = assetQualityCheck(f.deep);
   const parts = [];
-  if (rev !== null) parts.push([rev, 0.35, '营收增速']);
-  if (profit !== null) parts.push([profit, 0.35, '净利增速']);
-  if (roe !== null) parts.push([roe, 0.3, 'ROE']);
+  if (rev !== null) parts.push([rev, 0.3, '营收增速']);
+  if (profit !== null) parts.push([profit, 0.3, '净利增速']);
+  if (roe !== null) parts.push([roe, 0.2, 'ROE']);
+  if (cash) parts.push([cash.score, 0.12, '现金流含金量']);
+  if (asset) parts.push([asset.score, 0.08, '资产质量']);
   const totalW = parts.reduce((a, p) => a + p[1], 0);
   if (!totalW) return { available: false, note: '财务接口未返回有效指标', reasons: [] };
   const score = Math.round(parts.reduce((a, p) => a + p[0] * p[1], 0) / totalW);
@@ -249,11 +502,21 @@ function scoreFinancial(data) {
   else reasons.push('净利增速缺失，子项不计入。');
   if (Number.isFinite(f.roe)) reasons.push(`ROE ${ratioText(f.roe)}，盈利质量子项 ${roe}。`);
   else reasons.push('ROE 缺失，子项不计入。');
+  if (cash) reasons.push(`现金流含金量 ${cash.score} 分：净现比 ${cash.ratio.toFixed(2)}，连续 ${cash.streak} 期 ≥ 0.8。`);
+  else reasons.push('三表序列不可用，现金流子项不计入。');
+  if (asset) {
+    reasons.push(
+      asset.warnings.length
+        ? `资产质量 ${asset.score} 分：${asset.warnings.join('；')}。`
+        : `资产质量 ${asset.score} 分：应收 / 存货增速未显著快于营收。`
+    );
+  } else reasons.push('应收 / 存货同期数据不足，资产质量子项不计入。');
   if (Number.isFinite(f.grossMargin)) reasons.push(`毛利率 ${ratioText(f.grossMargin)}，仅作参考，不直接计分。`);
   const noteParts = [];
   if (Number.isFinite(f.revenueYoY)) noteParts.push(`营收 ${fmtPct(f.revenueYoY)}`);
   if (Number.isFinite(f.profitYoY)) noteParts.push(`净利 ${fmtPct(f.profitYoY)}`);
   if (Number.isFinite(f.roe)) noteParts.push(`ROE ${ratioText(f.roe)}`);
+  if (cash) noteParts.push(`净现比 ${cash.ratio.toFixed(2)}`);
   return { available: true, score, note: noteParts.join(' · ') || f.period || '财务指标已获取', reasons };
 }
 

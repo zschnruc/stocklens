@@ -855,8 +855,72 @@ function renderFinancialSection(f, market) {
         : ''
     }
     <div class="source-note" style="margin-top:12px">${esc(f.source || '东方财富 F10')} · ${esc(sourceNote)}，请以正式报告为准</div>
-  </div>`;
+  </div>${renderFundamentalDeep(f)}`;
   updateStatus('financial', 'ok', `财务 ${f.period || '已获取'}`);
+}
+
+/* FR-23 基本面体检卡：现金流含金量 / 资产质量 / 杜邦拆解 / 估值分位
+   只在拿到三表或估值序列时出现；港美股无对应数据集，整卡隐藏。 */
+function renderFundamentalDeep(f) {
+  if (!f || !f.deep) return '';
+  const cash = cashQualityCheck(f.deep);
+  const asset = assetQualityCheck(f.deep);
+  const dupont = dupontCheck(f.deep);
+  const val = valuationCheck(f.deep, f);
+  if (!cash && !asset && !dupont && !val) return '';
+  const levelBadge = { ok: '正常', watch: '关注', risk: '预警' };
+  const levelCls = { ok: 'ok', watch: 'warn', risk: 'bad' };
+  const items = [];
+  if (cash) {
+    items.push(`<div class="fin-item"><label>净现比</label><strong>${cash.ratio.toFixed(2)}</strong><span>${
+      cash.ratio >= 1 ? '利润基本变成现金' : cash.ratio >= 0.8 ? '与利润基本匹配' : cash.ratio >= 0.6 ? '现金含量偏低' : '现金含量明显偏弱'
+    } · 连续 ${cash.streak} 期 ≥ 0.8</span></div>`);
+    items.push(`<div class="fin-item"><label>自由现金流</label><strong>${fmtMoneyCNY(cash.fcf)}</strong><span>经营现金流 − 购建长期资产（${esc(cash.date)}）</span></div>`);
+  }
+  if (asset) {
+    const head = asset.arWeight >= asset.invWeight ? { k: '应收占营收', v: asset.arWeight } : { k: '存货占营收', v: asset.invWeight };
+    items.push(`<div class="fin-item"><label>${head.k} <em class="deep-tag ${levelCls[asset.level]}">${levelBadge[asset.level]}</em></label><strong>${
+      head.v.toFixed(1)
+    }%</strong><span>应收同比 ${Number.isFinite(asset.arGrowth) ? fmtPct(asset.arGrowth) : '—'} · 存货 ${
+      Number.isFinite(asset.invGrowth) ? fmtPct(asset.invGrowth) : '—'
+    } · 营收 ${fmtPct(asset.revGrowth)}</span></div>`);
+  }
+  if (dupont) {
+    items.push(`<div class="fin-item"><label>杜邦拆解 <em class="deep-tag">${esc(dupont.driver)}</em></label><strong>${
+      Number.isFinite(dupont.roe) ? ratioText(dupont.roe) : '—'
+    }</strong><span>净利率 ${ratioText(dupont.netMargin)} × 周转 ${dupont.turnover.toFixed(2)} 次 × 权益乘数 ${
+      Number.isFinite(dupont.leverage) ? dupont.leverage.toFixed(2) : '—'
+    }</span></div>`);
+  }
+  if (val) {
+    items.push(`<div class="fin-item"><label>估值分位</label><strong>${
+      Number.isFinite(val.pePercentile) ? `PE ${val.pePercentile}%` : '—'
+    }</strong><span>${Number.isFinite(val.pbPercentile) ? `PB ${val.pbPercentile}%` : ''} · ${
+      val.samples ? `近 5 年 ${val.samples} 个交易日样本` : '样本不足'
+    }</span></div>`);
+    items.push(`<div class="fin-item"><label>PEG</label><strong>${
+      Number.isFinite(val.peg) ? val.peg.toFixed(2) : '—'
+    }</strong><span>${esc(val.note)}</span></div>`);
+  }
+  const warns = [];
+  if (asset && asset.warnings.length) asset.warnings.forEach((w) => warns.push(w));
+  if (cash && cash.ratio < 0.6) warns.push(`净现比 ${cash.ratio.toFixed(2)}，账面利润的现金支撑偏弱`);
+  return `<div class="card financial-card fundamental-card">
+    <div class="fin-head">
+      <div>
+        <span class="card-kicker">${ico('shield')}基本面体检 · 三表与估值</span>
+        <div class="fin-period">${esc((dupont && dupont.date) || (cash && cash.date) || '最近报告期')} <span>· 数据来自东财数据中心</span></div>
+      </div>
+      <span class="badge">${warns.length ? `风险提示 ${warns.length} 项` : '未见明显异常'}</span>
+    </div>
+    <div class="fin-grid">${items.join('')}</div>
+    ${
+      warns.length
+        ? `<ul class="deep-warn">${warns.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`
+        : '<p class="inline-note">现金流、应收存货与杠杆均未触发预警阈值。阈值仅基于公开报表，不构成审计意见。</p>'
+    }
+    <div class="source-note" style="margin-top:8px">净现比 = 经营现金流 ÷ 归母净利；自由现金流 = 经营现金流 − 购建长期资产；杜邦 = 净利率 × 资产周转率 × 权益乘数；估值分位为近 5 年日频 PE(TTM) / PB 的历史分位。银行 / 保险的经营现金流含存贷款与保费，净现比不宜与工商业直接比较。</div>
+  </div>`;
 }
 
 /* ---------------- news ---------------- */

@@ -663,7 +663,12 @@ function normalizeReport(r) {
     ratingCls: info.cls,
     analyst,
     eps: num(r.predictThisYearEps),
+    epsNext: num(r.predictNextYearEps),
+    epsNextTwo: num(r.predictNextTwoYearEps),
     pe: num(r.predictThisYearPe),
+    /* 上次评级 vs 本次评级：用于识别上调 / 下调（emRatingValue 1=卖出 2=中性 3=买入） */
+    ratingPrev: num(r.lastEmRatingValue),
+    ratingCur: num(r.emRatingValue),
     target,
     pdf: r.infoCode ? API.pdf + r.infoCode + '_1.pdf' : '',
     pages: num(r.attachPages),
@@ -1238,7 +1243,78 @@ async function getFinancials(stock) {
             roe: num(r.ROEJQ),
           })),
         };
+    /* 深度体检（三表 + 估值）由调用方单独补齐：不阻塞核心财务卡，
+       也避免高分榜批量扫描时对每只股票多打 4 个请求 */
     return { supported: true, ...normalized, source: '东方财富 F10' };
+  });
+}
+
+/* ---------------- 基本面深度：三表序列 + 估值日频（仅 A 股） ----------------
+   东财数据中心 RPT_DMSK_FN_* 覆盖全行业（含银行/保险，实测 57/46/48 列），
+   而 RPT_F10_FINANCE_GBALANCE 只覆盖一般工商业，故统一用 DMSK 系列。
+   估值用 RPT_VALUEANALYSIS_DET 日频，一次取 1300 个交易日（约 5.3 年）算历史分位。
+   港美股无对应数据集，返回 null 由上层降级，不臆造。 */
+const DEEP_PERIODS = 8;
+const DEEP_REPORTS = {
+  balance: {
+    report: 'RPT_DMSK_FN_BALANCE',
+    columns: 'SECUCODE,REPORT_DATE,DATE_TYPE_CODE,ACCOUNTS_RECE,INVENTORY,TOTAL_ASSETS,TOTAL_LIABILITIES,TOTAL_EQUITY,MONETARYFUNDS',
+  },
+  income: {
+    report: 'RPT_DMSK_FN_INCOME',
+    columns: 'SECUCODE,REPORT_DATE,DATE_TYPE_CODE,PARENT_NETPROFIT,TOTAL_OPERATE_INCOME,OPERATE_PROFIT',
+  },
+  cash: {
+    report: 'RPT_DMSK_FN_CASHFLOW',
+    columns: 'SECUCODE,REPORT_DATE,DATE_TYPE_CODE,NETCASH_OPERATE,CONSTRUCT_LONG_ASSET,NETCASH_INVEST',
+  },
+};
+
+async function fetchDmskSeries(secucode, def, size = DEEP_PERIODS) {
+  const params = new URLSearchParams({
+    reportName: def.report,
+    columns: def.columns,
+    filter: `(SECUCODE="${secucode}")`,
+    sortColumns: 'REPORT_DATE',
+    sortTypes: '-1',
+    pageNumber: '1',
+    pageSize: String(size),
+  });
+  const data = await emJSON(`${API.datacenter}?${params}`);
+  const rows = (data && data.result && data.result.data) || [];
+  /* 统一成升序，便于「同期对去年同期」取数 */
+  return rows.slice().reverse();
+}
+
+async function fetchValuationSeries(secucode, size = 1300) {
+  const params = new URLSearchParams({
+    reportName: 'RPT_VALUEANALYSIS_DET',
+    columns: 'TRADE_DATE,PE_TTM,PB_MRQ,PEG_CAR',
+    filter: `(SECUCODE="${secucode}")`,
+    sortColumns: 'TRADE_DATE',
+    sortTypes: '-1',
+    pageNumber: '1',
+    pageSize: String(size),
+  });
+  const data = await emJSON(`${API.datacenter}?${params}`);
+  const rows = (data && data.result && data.result.data) || [];
+  return rows.slice().reverse();
+}
+
+/* 深度数据独立缓存：任一分项失败只丢该项，不影响核心财务卡 */
+async function getFundamentalDeep(stock) {
+  if (!stock || stock.market !== 'A') return null;
+  const secucode = aShareSecucode(stock.code);
+  if (!secucode) return null;
+  return cached('deep:' + secucode, TTL.financial, async () => {
+    const [balance, income, cash, valuation] = await Promise.all([
+      fetchDmskSeries(secucode, DEEP_REPORTS.balance).catch(() => []),
+      fetchDmskSeries(secucode, DEEP_REPORTS.income).catch(() => []),
+      fetchDmskSeries(secucode, DEEP_REPORTS.cash).catch(() => []),
+      fetchValuationSeries(secucode).catch(() => []),
+    ]);
+    if (!balance.length && !income.length && !cash.length && !valuation.length) return null;
+    return { balance, income, cash, valuation, fetchedAt: Date.now() };
   });
 }
 
