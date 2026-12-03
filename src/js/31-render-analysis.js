@@ -399,7 +399,8 @@ function renderChartSection(kline) {
   const isCoin = !!(state.stock && (state.stock.kind === 'coin' || state.stock.market === 'CRYPTO'));
   const isCommodity = !!(state.stock && (state.stock.kind === 'commodity' || state.stock.market === 'COMMODITY'));
   const isEtf = !!(state.stock && (state.stock.kind === 'etf' || isEtfCode(state.stock.code || '')));
-  const adjusted = !isCoin && !isEtf && !isCommodity;
+  /* 兜底数据源（腾讯不复权 / 新浪日线）不是前复权序列，标签需如实标注 */
+  const adjusted = !isCoin && !isEtf && !isCommodity && !/不复权/.test(String(kline.source || ''));
   const candles = renderCandlestick(pts, {
     key: chartKey,
     period,
@@ -427,7 +428,8 @@ function renderChartSection(kline) {
       <div class="chart-head"><strong>${isCoin || isCommodity ? '价格 K 线' : '股价 K 线'}</strong>${chartPeriodTabs()}${chartZoomControls(pts.length)}
         <span class="kline-legend" aria-hidden="true"><i class="ma20"></i>MA20<i class="ma60"></i>MA60</span>
         <span class="kline-meta" data-role="kline-range">${esc(fmtDate(first.date, intraday))} — ${esc(fmtDate(last.date, intraday))} · ${pts.length} 根</span>
-        <span class="kline-meta">${adjusted ? '前复权 · ' : ''}${periodLabel}${isCoin ? ' · UTC' : ''}</span></div>
+        <span class="kline-meta">${adjusted ? '前复权 · ' : ''}${periodLabel}${isCoin ? ' · UTC' : ''}</span>
+        ${/兜底/.test(String(kline.source || '')) ? `<span class="kline-note">数据源：${esc(kline.source)}</span>` : ''}</div>
       ${chartSubControls(pts.length)}
       ${anchors ? '<span class="kline-note">目标价为研报发布口径，前复权 K 线在最新交易日与实际价格基本一致</span>' : ''}
       ${chartBody}
@@ -443,10 +445,25 @@ function renderOverview(score, kline) {
     ${renderScoreCard(score, score.createdAt)}
     ${renderFactorCard(score)}
   </div><div id="chartSlot">${
-    kline ? renderChartSection(kline) : emptyState({ icon: 'chart', title: '历史行情不足', desc: '无法绘制近一年走势，技术面维度已按不可用处理。' })
+    kline
+      ? renderChartSection(kline)
+      : emptyState({
+          icon: 'chart',
+          title: '历史行情不足',
+          desc: klineEmptyDesc(state.klineError, '无法绘制近一年走势，技术面与风险调整两维已按不可用处理。'),
+        })
   }</div>`;
   hydrateIcons(overview);
   hydrateCandles(overview);
+}
+
+/* 空态说明：把接口失败原因直接写给用户看，避免「维度不可用但不知为何」。
+   技术面与风险调整收益都只依赖日 K，一处失败会同时打空两维，所以原因必须可见。 */
+function klineEmptyDesc(error, tail) {
+  const reason = String(error || '').trim();
+  return reason
+    ? `K 线获取失败：${reason}。技术面与风险调整两维均已按不可用处理，可点右上角刷新重试。`
+    : tail;
 }
 
 function updateHeaderIndustry(profile) {
@@ -456,13 +473,17 @@ function updateHeaderIndustry(profile) {
   el.innerHTML = industry ? `<span class="badge">${esc(industry)}</span>` : '';
 }
 
-function updateChart(kline, loading = false) {
+function updateChart(kline, loading = false, errorMsg = '') {
   const slot = $('#chartSlot') || $('#chartSection');
   if (!slot) return;
   if (!kline) {
     slot.innerHTML = loading
       ? `<article class="card chart-card"><div class="kline-loading"><span class="spinner"></span>正在获取 K 线数据…</div></article>`
-      : emptyState({ icon: 'chart', title: '历史行情不足', desc: '无法绘制近一年走势，技术面维度将按不可用处理。' });
+      : emptyState({
+          icon: 'chart',
+          title: '历史行情不足',
+          desc: klineEmptyDesc(errorMsg, '无法绘制近一年走势，技术面与风险调整两维将按不可用处理。'),
+        });
     return;
   }
   slot.innerHTML = renderChartSection(kline);

@@ -58,39 +58,14 @@ function check(label, ok, detail = '') {
   }
 }
 
-async function fetchKline(key, period, isUS) {
-  const count = { day: 320, week: 260, month: 140 }[period];
-  if (isUS) {
-    const url = `https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get?param=${enc(key)},${period},,,${count},qfq`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    const block = data.data[key] || Object.values(data.data)[0];
-    const arr = block[`qfq${period}`] || block[period] || [];
-    return arr
-      .map((row) => ({ date: row[0], open: +row[1], close: +row[2], high: +row[3], low: +row[4], volume: +row[5] }))
-      .filter((p) => p.date && Number.isFinite(p.close));
-  }
-  /* A股/港股改走东财前复权（腾讯 fqkline 已被 WAF 拦截返回 501） */
-  const code = key.replace(/^(sh|hk|sz|bj)/, '');
-  const market = key.startsWith('hk') ? 'HK' : 'A';
-  const secid = emSecid({ market, code });
-  const params = new URLSearchParams({
-    secid,
-    fields1: 'f1,f2,f3,f4,f5,f6',
-    fields2: 'f51,f52,f53,f54,f55,f56',
-    klt: String(EM_KLT[period]),
-    fqt: '1',
-    beg: EM_BEG[period],
-    end: '20500101',
-    lmt: String(count),
-  });
-  const res = await fetch(`https://push2his.eastmoney.com/api/qt/stock/kline/get?${params}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = await res.json();
-  const lines = data && data.data && data.data.klines;
-  if (!Array.isArray(lines) || !lines.length) throw new Error(`东财K线为空 rc=${data && data.rc}`);
-  return parseEmKlines(lines.slice(-count));
+/* 冒烟测例直接走应用真实取数链路（腾讯 qfq → 不复权 → 新浪日线兜底），
+   不再自建 push2his 请求：push2his 已下线，自建请求会让测例长期假失败，
+   也测不到用户实际使用的降级路径。 */
+async function fetchKline(key, period) {
+  const market = /^hk/i.test(key) ? 'HK' : /^us/i.test(key) ? 'US' : 'A';
+  const code = key.replace(/^(sh|hk|sz|bj|us)/i, '');
+  const kline = await getKline({ market, code, klineCode: key, rawCode: key }, { rawCode: key }, period);
+  return kline.points;
 }
 
 function auditCandlestick(html, expectBars) {
@@ -121,7 +96,7 @@ function auditCandlestick(html, expectBars) {
   ];
   for (const [label, key, period, isUS, win] of cases) {
     try {
-      const pts = await fetchKline(key, period, isUS);
+      const pts = await fetchKline(key, period);
       const html = renderCandlestick(pts, { window: win });
       const { problems, bars } = auditCandlestick(html, win);
       check(`${label}（数据 ${pts.length} 根 → 蜡烛 ${bars} 根）`, !problems.length, problems.join('; '));
@@ -535,6 +510,28 @@ function auditCandlestick(html, expectBars) {
     const r = fiveDim.dims.find((d) => d.key === 'risk');
     return r && r.available && r.reasons.length >= 3 && /波动|回撤|卡玛/.test(r.note);
   })());
+
+  console.log('K 线取数兜底与失败归因（v2.11，离线纯函数）');
+  const txRows = parseTencentKlines([
+    ['2026-12-01', '10', '12', '13', '9', '500'],
+    ['bad,row'],
+    ['2026-12-02', '12', '0', '13', '11', '600'],
+  ]);
+  check('腾讯 K 线按 日期/开/收/高/低/量 解析且脏行被过滤', txRows.length === 1 && txRows[0].close === 12 && txRows[0].open === 10 && txRows[0].volume === 500);
+  check('非数组入参返回空数组（不抛错）', parseTencentKlines(null).length === 0 && parseTencentKlines(undefined).length === 0);
+  check('北交所失败归因说明数据源未覆盖', /北交所/.test(klineFailureText('bj830799', [])));
+  check('普通标的失败归因取最近一次异常', klineFailureText('sh600519', [new Error('K 线数据为空'), new Error('K 线数据不足')]) === 'K 线数据不足');
+  check('HTTP 5xx 失败归因提示限流并给出处置建议', /限流|风控/.test(klineFailureText('sh600519', [new Error('HTTP 501')])));
+  check('网络连不上时归因指向本机网络/代理', /网络或代理/.test(klineFailureText('sh600519', [new Error('fetch failed')])));
+  const sinaKlineRows = parseSinaKlineRows([
+    { day: '2026-12-02', open: '10', close: '12', high: '13', low: '9', volume: '500' },
+    { day: '2026-12-03', open: '12', close: '0', high: '13', low: '11', volume: '600' },
+  ]);
+  check('新浪日线按 日期/开/收/高/低/量 解析并过滤零价', sinaKlineRows.length === 1 && sinaKlineRows[0].close === 12 && sinaKlineRows[0].date === '2026-12-02');
+  check('无异常时失败归因兜底为接口空数据', klineFailureText('sh600519', []) === '接口返回空数据');
+  const emptyWithError = klineEmptyDesc('K 线接口无响应', '兜底文案');
+  check('空态展示真实失败原因并提示可重试', /K 线获取失败：K 线接口无响应/.test(emptyWithError) && /刷新重试/.test(emptyWithError));
+  check('无失败原因时空态回退默认文案', klineEmptyDesc('', '兜底文案') === '兜底文案');
 
   console.log('K 线分钟级周期（v2.3，离线纯函数）');
   check('周期归一化支持分钟线', normalizeKlinePeriod('5m') === '5m' && normalizeKlinePeriod('15m') === '15m' && normalizeKlinePeriod('60m') === '60m');

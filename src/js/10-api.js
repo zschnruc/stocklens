@@ -7,6 +7,8 @@ const API = {
   quote: 'https://qt.gtimg.cn/q=',
   kline: 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get',
   usKline: 'https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get',
+  /* 不复权兜底：qfq 路径偶发被 WAF 拦截（返回空 block）时改走同一主机的普通 K 线 */
+  klinePlain: 'https://web.ifzq.gtimg.cn/appstock/app/kline/kline',
   /* 腾讯分钟线在 ifzq.gtimg.cn（web. 域名会 301）；实测仅覆盖 A 股/ETF */
   mKline: 'https://ifzq.gtimg.cn/appstock/app/kline/mkline',
   smartbox: 'https://smartbox.gtimg.cn/s3/',
@@ -537,6 +539,70 @@ function parseTencentMinKlines(rows) {
     .filter((r) => Number.isFinite(r.close) && r.date);
 }
 
+/* 腾讯日/周/月线：行结构 [日期, 开, 收, 高, 低, 量]，列序与分钟线一致 */
+function parseTencentKlines(rows) {
+  return (Array.isArray(rows) ? rows : [])
+    .map((row) => ({
+      date: row[0],
+      open: num(row[1]),
+      close: num(row[2]),
+      high: num(row[3]),
+      low: num(row[4]),
+      volume: num(row[5], 0),
+    }))
+    .filter((r) => Number.isFinite(r.close) && r.close > 0 && r.date);
+}
+/* 失败归因：把底层异常翻成用户看得懂的说明，供图表空态与维度备注复用。
+   北交所（bj 开头）腾讯只有当日快照、没有历史序列，属数据源覆盖问题，需单独说明。 */
+function klineFailureText(key, errors) {
+  const list = (Array.isArray(errors) ? errors : []).map((e) => e && e.message).filter(Boolean);
+  if (/^bj/i.test(String(key || ''))) {
+    return '北交所标的暂无可用日线（腾讯接口未覆盖北交所历史行情）';
+  }
+  const last = list[list.length - 1] || '';
+  if (/^HTTP 5\d\d$/.test(last)) return `行情接口暂不可用（${last}，多为服务端限流或风控拦截，可稍后重试或更换网络）`;
+  if (/fetch failed|Failed to fetch|NetworkError|系统错误/i.test(last)) {
+    return '行情接口连接失败（本机网络或代理无法访问腾讯行情域名）';
+  }
+  return last || '接口返回空数据';
+}
+
+/* 新浪日线兜底：腾讯 qfq 路径被 WAF 限流（HTTP 501 挑战页）时，A 股/ETF 仍有免费日线可用。
+   该接口无 CORS 头，浏览器走 JSONP 变量形式；无脚本环境（Node 冒烟测试）走 fetch。
+   港美股无对应的公开免费日线，明确不兜底，避免拿到错误标的的数据。 */
+function parseSinaKlineRows(rows) {
+  return (Array.isArray(rows) ? rows : [])
+    .map((r) => ({
+      date: String((r && r.day) || '').slice(0, 10),
+      open: num(r && r.open),
+      close: num(r && r.close),
+      high: num(r && r.high),
+      low: num(r && r.low),
+      volume: num(r && r.volume, 0),
+    }))
+    .filter((r) => Number.isFinite(r.close) && r.close > 0 && r.date);
+}
+
+async function fetchSinaKline(key, count) {
+  const varName = '__sl_k_' + Math.random().toString(36).slice(2, 9);
+  const qs = `symbol=${encodeURIComponent(key)}&scale=240&ma=no&datalen=${count}`;
+  const jsonUrl = `https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?${qs}`;
+  const jsonpUrl = `https://money.finance.sina.com.cn/quotes_service/api/jsonp_v2.php/var%20${varName}=/CN_MarketData.getKLineData?${qs}`;
+  let rows = null;
+  try {
+    const res = await fetch(jsonUrl, { cache: 'no-store', referrerPolicy: 'no-referrer' });
+    if (res.ok) rows = await res.json();
+  } catch (e) {
+    /* 浏览器跨域被拦：交给 JSONP 分支处理 */
+  }
+  if (!Array.isArray(rows)) {
+    rows = await fetchScriptVar(jsonpUrl, varName, 15000);
+  }
+  const points = parseSinaKlineRows(rows);
+  if (points.length < 5) throw new Error('新浪日线数据不足');
+  return points;
+}
+
 function klineMetrics(points) {
   const closes = points.map((p) => num(p.close)).filter((n) => Number.isFinite(n) && n > 0);
   if (closes.length < 2) throw new Error('历史行情数据不足');
@@ -614,26 +680,50 @@ async function getKline(stock, quote, period = 'day') {
       if (points.length < 5) throw new Error('分时 K 线数据暂不可用');
       return build(points, '腾讯财经');
     }
-    /* 日/周/月主源：腾讯 qfq（A/美股前复权，港股为原始序列 FR-3.7），不再依赖 push2his */
+    /* 日/周/月主源：腾讯 qfq（A/美股前复权，港股为原始序列 FR-3.7）；
+       qfq 路径偶发被 WAF 拦截返回空 block，此时改走同主机的不复权接口兜底，
+       避免「K 线取不到 → 技术面与风险调整维度同时不可用」。 */
     const base = isUS ? API.usKline : API.kline;
-    const url = `${base}?param=${encodeURIComponent(key)},${p},,,${count},qfq`;
-    const data = await fetchJSON(url, { timeout: 15000 });
-    const block = data && data.data && (data.data[key] || Object.values(data.data)[0]);
-    if (!block) throw new Error('K 线数据为空');
-    const arr = block[`qfq${p}`] || block[p] || [];
-    return build(
-      arr
-        .map((row) => ({
-          date: row[0],
-          open: num(row[1]),
-          close: num(row[2]),
-          high: num(row[3]),
-          low: num(row[4]),
-          volume: num(row[5], 0),
-        }))
-        .filter((r) => Number.isFinite(r.close) && r.date),
-      '腾讯财经'
-    );
+    const fetchPoints = async (url, useFq) => {
+      const data = await fetchJSON(url, { timeout: 15000 });
+      const block = data && data.data && (data.data[key] || Object.values(data.data)[0]);
+      if (!block) throw new Error('K 线数据为空');
+      const arr = (useFq ? block[`qfq${p}`] || block[p] : block[p]) || [];
+      const points = parseTencentKlines(arr);
+      if (points.length < 5) throw new Error('K 线数据不足');
+      return points;
+    };
+    const errors = [];
+    try {
+      const points = await fetchPoints(`${base}?param=${encodeURIComponent(key)},${p},,,${count},qfq`, true);
+      return build(points, '腾讯财经');
+    } catch (e) {
+      errors.push(e);
+    }
+    if (!intraday) {
+      try {
+        const points = await fetchPoints(
+          `${API.klinePlain}?param=${encodeURIComponent(key)},${p},,,${count}`,
+          false
+        );
+        return build(points, '腾讯财经（不复权兜底）');
+      } catch (e) {
+        errors.push(e);
+      }
+      /* 二级兜底：腾讯全链路被 WAF 限流时改走新浪日线（仅 A 股/ETF），周月本地聚合 */
+      if (/^(sh|sz)/i.test(key)) {
+        try {
+          const need = p === 'month' ? count * 22 : p === 'week' ? count * 5 : count;
+          const daily = await fetchSinaKline(key, Math.min(need, 3000));
+          const points = (aggregateCommodityKlines(daily, p) || []).slice(-count);
+          if (points.length >= 5) return build(points, '新浪财经（腾讯限流兜底，不复权）');
+          errors.push(new Error('新浪日线数据不足'));
+        } catch (e) {
+          errors.push(e);
+        }
+      }
+    }
+    throw new Error(klineFailureText(key, errors));
   });
 }
 

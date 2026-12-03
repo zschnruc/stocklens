@@ -21,6 +21,8 @@ const state = {
   pendingStock: null,
   klinePeriod: 'day',
   periodKlines: {},
+  /* 日 K 获取失败原因：技术面与风险维度同时不可用时，需要展示具体归因 */
+  klineError: '',
   technical: null,
   subChart: 'volume',
   bollOn: false,
@@ -663,6 +665,7 @@ async function analyzeStock(inputStock, opts = {}) {
   state.industryStarted = false;
   state.klinePeriod = 'day';
   state.periodKlines = {};
+  state.klineError = '';
   state.technical = null;
   renderAnalysisSkeleton(stock);
   if (!opts.keepScroll) scrollTopSmooth();
@@ -732,20 +735,28 @@ function bindCoreData(token, quote) {
   getKline(stock, quote)
     .then((kline) => {
       if (token !== state.token) return;
+      state.klineError = '';
       state.periodKlines.day = kline;
       markCoreSettled('kline', kline);
-      updateChart(kline);
-      /* 技术研判模块：基于完整日 K 纯本地计算，零新增网络请求 */
-      const technical = analyzeTechnical(kline && kline.points);
-      state.technical = technical;
-      updateTechnicalSection(technical);
+      /* 渲染异常不得回滚已到手的 K 线：否则一次绘制报错会把技术/风险两维一起打空 */
+      try {
+        updateChart(kline);
+        /* 技术研判模块：基于完整日 K 纯本地计算，零新增网络请求 */
+        const technical = analyzeTechnical(kline && kline.points);
+        state.technical = technical;
+        updateTechnicalSection(technical);
+      } catch (e) {
+        console.warn('[StockLens] K 线渲染失败，已保留行情数据供评分使用', e);
+      }
       /* 择时共振：日线渲染完成后并发补齐周/月，到位后重绘状态卡 */
       prefetchTimingPeriods(token, (p) => getKline(stock, quote, p));
     })
-    .catch(() => {
+    .catch((err) => {
       if (token !== state.token) return;
+      /* 保留失败原因：技术面与风险调整维度都只依赖日 K，空态要能说清是哪一步失败 */
+      state.klineError = (err && err.message) || 'K 线接口无响应';
       markCoreSettled('kline', null);
-      updateChart(null);
+      updateChart(null, false, state.klineError);
       state.technical = null;
       updateTechnicalSection(null);
     });
@@ -850,6 +861,13 @@ function refreshScore() {
     financials: state.core.financials,
     news: state.core.news,
   });
+  /* 日 K 缺失时，把真实失败原因写进「技术面 / 风险调整」两维备注，
+     否则界面只会显示笼统的“历史 K 线数据不足”，无法定位是网络还是数据源未覆盖 */
+  if (!state.core.kline && state.klineError) {
+    score.dims.forEach((d) => {
+      if (d.key === 'technical' || d.key === 'risk') d.note = `日 K 获取失败：${state.klineError}`;
+    });
+  }
   state.score = score;
   /* 优先使用用户当前所选周期（周/月K），避免评分刷新时图表被重置回日K */
   renderOverview(score, state.periodKlines[state.klinePeriod] || state.core.kline);
@@ -889,6 +907,7 @@ async function analyzeEtf(inputStock) {
   state.reports = null; /* ETF 无个股研报，清空避免沿用上一只股票的目标价锚点 */
   state.profile = null;
   state.periodKlines = {};
+  state.klineError = '';
   state.klinePeriod = 'day';
   state.etf = { token, fundamentals: null, boardMeta: null, score: null };
   renderEtfSkeleton(stock);
@@ -940,11 +959,12 @@ function bindEtfData(token, quote, stock) {
       prefetchTimingPeriods(token, (p) => getKline(stock, quote, p));
       maybeRefreshEtfScore(token);
     })
-    .catch(() => {
+    .catch((err) => {
       if (token !== state.token) return;
+      state.klineError = (err && err.message) || 'K 线接口无响应';
       state.core.kline = null;
       state.coreSettled.add('kline');
-      updateChart(null);
+      updateChart(null, false, state.klineError);
       state.technical = null;
       updateTechnicalSection(null);
       maybeRefreshEtfScore(token);
@@ -1005,6 +1025,7 @@ async function analyzeCoin(inputStock, opts = {}) {
   state.profile = null;
   state.profileReady = false;
   state.periodKlines = {};
+  state.klineError = '';
   state.klinePeriod = 'day';
   state.crypto = { token, meta: null, derivatives: null, fng: null, tvl: null, btcKline: null, klineReady: false };
   renderCryptoSkeleton(stock);
@@ -1059,12 +1080,13 @@ function bindCryptoData(token, stock, quote) {
       prefetchTimingPeriods(token, (p) => getCryptoKline(stock, p));
       maybeRefreshCryptoScore(token);
     })
-    .catch(() => {
+    .catch((err) => {
       if (token !== state.token) return;
       state.crypto.klineReady = true;
+      state.klineError = (err && err.message) || 'K 线接口无响应';
       state.core.kline = null;
       state.coreSettled.add('kline');
-      updateChart(null);
+      updateChart(null, false, state.klineError);
       state.technical = null;
       updateTechnicalSection(null);
       maybeRefreshCryptoScore(token);
@@ -1147,6 +1169,7 @@ async function analyzeCommodity(inputStock, opts = {}) {
   state.profile = null;
   state.profileReady = false;
   state.periodKlines = {};
+  state.klineError = '';
   state.klinePeriod = 'day';
   state.commodity = { token };
   renderCommoditySkeleton(stock);
@@ -1182,11 +1205,12 @@ function bindCommodityData(token, stock) {
       updateTechnicalSection(technical);
       prefetchTimingPeriods(token, (p) => getCommodityKline(stock, p));
     })
-    .catch(() => {
+    .catch((err) => {
       if (token !== state.token) return;
+      state.klineError = (err && err.message) || 'K 线接口无响应';
       state.core.kline = null;
       state.coreSettled.add('kline');
-      updateChart(null);
+      updateChart(null, false, state.klineError);
       state.technical = null;
       updateTechnicalSection(null);
     });
