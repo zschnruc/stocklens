@@ -1119,6 +1119,49 @@ function auditCandlestick(html, expectBars) {
   check('评级上调时预期修正子项高于中性', revUp && revUp.score > 55);
   check('只有首次覆盖时不计入预期修正', ((consensusCheck([{ ratingPrev: null, ratingCur: 3 }]) || {}).score || null) === null);
 
+  /* Altman Z''（非金融版）：四项系数与分区阈值 */
+  const zSafeDeep = {
+    gbalance: [
+      {
+        REPORT_DATE: '2025-12-31', DATE_TYPE_CODE: '001', TOTAL_ASSETS: 1000, TOTAL_CURRENT_ASSETS: 600,
+        TOTAL_CURRENT_LIAB: 300, TOTAL_LIABILITIES: 400, TOTAL_PARENT_EQUITY: 600, SURPLUS_RESERVE: 100, UNASSIGN_RPOFIT: 200,
+      },
+    ],
+    income: [{ REPORT_DATE: '2025-12-31', DATE_TYPE_CODE: '001', OPERATE_PROFIT: 150, FINANCE_EXPENSE: 10 }],
+  };
+  const zSafe = altmanZCheck(zSafeDeep);
+  check('Altman Z 四项按年报口径合成', zSafe
+    && Math.abs(zSafe.x1 - 0.3) < 1e-9
+    && Math.abs(zSafe.x2 - 0.3) < 1e-9
+    && Math.abs(zSafe.x3 - 0.16) < 1e-9
+    && Math.abs(zSafe.x4 - 1.5) < 1e-9
+    && Math.abs(zSafe.z - 5.5962) < 1e-3);
+  check('高 Z 值落入安全区并给高分', zSafe.zone === 'safe' && zSafe.score >= 88);
+  const zBad = altmanZCheck({
+    gbalance: [{
+      REPORT_DATE: '2025-12-31', DATE_TYPE_CODE: '001', TOTAL_ASSETS: 1000, TOTAL_CURRENT_ASSETS: 100,
+      TOTAL_CURRENT_LIAB: 400, TOTAL_LIABILITIES: 900, TOTAL_PARENT_EQUITY: 100, SURPLUS_RESERVE: 0, UNASSIGN_RPOFIT: -100,
+    }],
+    income: [{ REPORT_DATE: '2025-12-31', DATE_TYPE_CODE: '001', OPERATE_PROFIT: -50, FINANCE_EXPENSE: 10 }],
+  });
+  check('负营运资本与资不抵债落入困境区', zBad.zone === 'distress' && zBad.score <= 42);
+  check('金融股无 GBALANCE 时 Z 值不计算（只做非金融版）', altmanZCheck({ gbalance: [], income: zSafeDeep.income }) === null);
+  check('缺留存收益科目时 Z 值不计算', altmanZCheck({
+    gbalance: [{ REPORT_DATE: '2025-12-31', DATE_TYPE_CODE: '001', TOTAL_ASSETS: 1000, TOTAL_CURRENT_ASSETS: 600, TOTAL_CURRENT_LIAB: 300, TOTAL_LIABILITIES: 400, TOTAL_PARENT_EQUITY: 600 }],
+    income: zSafeDeep.income,
+  }) === null);
+  const zQuarter = altmanZCheck({
+    gbalance: [{
+      REPORT_DATE: '2026-03-31', DATE_TYPE_CODE: '002', TOTAL_ASSETS: 1000, TOTAL_CURRENT_ASSETS: 600,
+      TOTAL_CURRENT_LIAB: 300, TOTAL_LIABILITIES: 400, TOTAL_PARENT_EQUITY: 600, SURPLUS_RESERVE: 100, UNASSIGN_RPOFIT: 200,
+    }],
+    income: [{ REPORT_DATE: '2026-03-31', DATE_TYPE_CODE: '002', OPERATE_PROFIT: 40, FINANCE_EXPENSE: 0 }],
+  });
+  check('半年报 EBIT 按 2 倍年化后再算 X3', zQuarter && Math.abs(zQuarter.x3 - 0.08) < 1e-9);
+  check('Z 值缺失时盈利维度不因防雷子项降级', scoreFinancial({
+    financials: { supported: true, revenueYoY: 10, profitYoY: 12, roe: 12, period: '2026三季报', deep: { income: [], balance: [], cash: [], gbalance: [] } },
+  }).available);
+
   /* 接入评分：有现金流数据时盈利维度出现现金流依据 */
   const finWithDeep = scoreFinancial({
     financials: {

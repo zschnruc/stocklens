@@ -427,6 +427,72 @@ function dupontCheck(deep) {
   };
 }
 
+/* Altman Z''（新兴市场 / 非制造业修正版，只适用于非金融企业）
+   Z'' = 6.56·X1 + 3.26·X2 + 6.72·X3 + 1.05·X4
+     X1 营运资本 / 总资产      —— 短期偿债缓冲
+     X2 留存收益 / 总资产      —— 累积盈利能力（未分配利润 + 盈余公积）
+     X3 EBIT / 总资产          —— 资产创造经营利润的能力
+     X4 账面股东权益 / 总负债  —— 杠杆安全垫（此处用账面值，不引入市值口径）
+   不用原始制造业版：A 股服务业占比高，第 5 项「营收/总资产」会让轻资产公司虚高；
+   Z'' 去掉该项并重估系数，是 Altman 针对新兴市场与非制造业的公开修正版。
+   金融企业（银行/保险/证券）没有流动/非流动划分，东财 GBALANCE 对金融股返回空，
+   此处自然跳过——不产出「看起来有分」的伪结果，这与「只做非金融版」的约定一致。 */
+function altmanZCheck(deep) {
+  if (!deep || !Array.isArray(deep.gbalance) || !deep.gbalance.length) return null;
+  const incomeMap = deepSeriesMap(deep.income);
+  /* GBALANCE 无 DATE_TYPE_CODE：用 REPORT_DATE 对齐利润表，取最近一个年报期。
+     利润表为年内累计口径，只有年报才能与期末总资产匹配，否则 X3 会系统性偏低。 */
+  let b = null;
+  for (let i = deep.gbalance.length - 1; i >= 0; i -= 1) {
+    const inc = incomeMap.get(deepPeriodDate(deep.gbalance[i]));
+    if (inc && String(inc.DATE_TYPE_CODE || '') === '001') {
+      b = deep.gbalance[i];
+      break;
+    }
+  }
+  if (!b) b = deep.gbalance[deep.gbalance.length - 1];
+  const date = deepPeriodDate(b);
+  const inc = incomeMap.get(date);
+  if (!inc) return null;
+  const assets = num(b.TOTAL_ASSETS);
+  const ca = num(b.TOTAL_CURRENT_ASSETS);
+  const cl = num(b.TOTAL_CURRENT_LIAB);
+  const liab = num(b.TOTAL_LIABILITIES);
+  const parentEquity = num(b.TOTAL_PARENT_EQUITY);
+  const equity = Number.isFinite(parentEquity) ? parentEquity : num(b.TOTAL_EQUITY);
+  const surplus = num(b.SURPLUS_RESERVE);
+  const unassign = num(b.UNASSIGN_RPOFIT);
+  const operateProfit = num(inc.OPERATE_PROFIT);
+  const financeExp = num(inc.FINANCE_EXPENSE);
+  if (!(assets > 0) || !(liab > 0)) return null;
+  if (![ca, cl, equity, operateProfit].every(Number.isFinite)) return null;
+  if (!Number.isFinite(surplus) && !Number.isFinite(unassign)) return null;
+  const retained = (Number.isFinite(surplus) ? surplus : 0) + (Number.isFinite(unassign) ? unassign : 0);
+  /* 营业利润已扣过财务费用，加回后近似 EBIT；财务费用含利息收入，会略微低估 EBIT */
+  const type = String(inc.DATE_TYPE_CODE || '');
+  const annualize = type === '001' ? 1 : type === '002' ? 2 : type === '003' ? 4 : type === '004' ? 4 / 3 : 1;
+  const ebit = (operateProfit + (Number.isFinite(financeExp) ? financeExp : 0)) * annualize;
+  const x1 = (ca - cl) / assets;
+  const x2 = retained / assets;
+  const x3 = ebit / assets;
+  const x4 = equity / liab;
+  const z = 6.56 * x1 + 3.26 * x2 + 6.72 * x3 + 1.05 * x4;
+  const zone = z >= 2.6 ? 'safe' : z >= 1.1 ? 'grey' : 'distress';
+  const score = Math.round(
+    clamp(band(z, [[3.2, 96], [2.6, 88], [2, 74], [1.6, 60], [1.1, 42], [0.5, 22]], 10), 0, 100)
+  );
+  const reasons = [
+    `${date} 年报口径：Z'' = 6.56×${x1.toFixed(3)} + 3.26×${x2.toFixed(3)} + 6.72×${x3.toFixed(3)} + 1.05×${x4.toFixed(2)} = ${z.toFixed(2)}。`,
+    `营运资本 ${fmtMoneyCNY(ca - cl)}（流动资产 ${fmtMoneyCNY(ca)} − 流动负债 ${fmtMoneyCNY(cl)}），留存收益 ${fmtMoneyCNY(retained)}，EBIT 约 ${fmtMoneyCNY(ebit)}。`,
+    `分区：Z'' ≥ 2.6 安全区、1.1 ~ 2.6 灰色区、< 1.1 财务困境区，当前 ${
+      zone === 'safe' ? '安全区' : zone === 'grey' ? '灰色区' : '困境区'
+    }，子项 ${score} 分。`,
+    '仅适用于非金融企业；Z 值随行业与报表口径波动，不能替代审计意见与现金流尽调。',
+    '重资产 / 高杠杆行业（汽车、航空、地产、建筑）受供应链占款与租赁负债影响，Z 值天然偏低，应与同业对照而非跨行业横比。',
+  ];
+  return { z, x1, x2, x3, x4, zone, score, date, assets, retained, ebit, reasons };
+}
+
 /* 估值分位：PE/PB 在过去约 5 年日频样本中的位置，配合 PEG 判断「贵不贵」。
    绝对 PE 高低没有意义，分位才有；PEG 自算（PE ÷ 净利增速）而非用厂商字段，口径可解释。 */
 function valuationCheck(deep, financials) {
@@ -493,12 +559,15 @@ function scoreFinancial(data) {
   const roe = roeScore(f.roe);
   const cash = cashQualityCheck(f.deep);
   const asset = assetQualityCheck(f.deep);
+  const altman = altmanZCheck(f.deep);
   const parts = [];
-  if (rev !== null) parts.push([rev, 0.3, '营收增速']);
-  if (profit !== null) parts.push([profit, 0.3, '净利增速']);
-  if (roe !== null) parts.push([roe, 0.2, 'ROE']);
-  if (cash) parts.push([cash.score, 0.12, '现金流含金量']);
-  if (asset) parts.push([asset.score, 0.08, '资产质量']);
+  if (rev !== null) parts.push([rev, 0.28, '营收增速']);
+  if (profit !== null) parts.push([profit, 0.28, '净利增速']);
+  if (roe !== null) parts.push([roe, 0.18, 'ROE']);
+  if (cash) parts.push([cash.score, 0.11, '现金流含金量']);
+  if (asset) parts.push([asset.score, 0.07, '资产质量']);
+  /* 防雷子项：Z'' 只对非金融企业可得；缺失时按权重归一化，不拉低覆盖度 */
+  if (altman) parts.push([altman.score, 0.08, '财务困境风险']);
   const totalW = parts.reduce((a, p) => a + p[1], 0);
   if (!totalW) return { available: false, note: '财务接口未返回有效指标', reasons: [] };
   const score = Math.round(parts.reduce((a, p) => a + p[0] * p[1], 0) / totalW);
@@ -518,6 +587,13 @@ function scoreFinancial(data) {
         : `资产质量 ${asset.score} 分：应收 / 存货增速未显著快于营收。`
     );
   } else reasons.push('应收 / 存货同期数据不足，资产质量子项不计入。');
+  if (altman) {
+    reasons.push(
+      `财务困境风险（Altman Z''）${altman.z.toFixed(2)}，${
+        altman.zone === 'safe' ? '安全区' : altman.zone === 'grey' ? '灰色区' : '困境区'
+      }，子项 ${altman.score} 分。`
+    );
+  } else reasons.push('非工商企业模板或科目缺失，Altman Z\'\' 不适用（仅覆盖非金融企业）。');
   if (Number.isFinite(f.grossMargin)) reasons.push(`毛利率 ${ratioText(f.grossMargin)}，仅作参考，不直接计分。`);
   const noteParts = [];
   if (Number.isFinite(f.revenueYoY)) noteParts.push(`营收 ${fmtPct(f.revenueYoY)}`);

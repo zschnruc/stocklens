@@ -880,17 +880,20 @@ function renderFinancialSection(f, market) {
   updateStatus('financial', 'ok', `财务 ${f.period || '已获取'}`);
 }
 
-/* FR-23 基本面体检卡：现金流含金量 / 资产质量 / 杜邦拆解 / 估值分位
+/* FR-23 基本面体检卡：现金流含金量 / 资产质量 / 杜邦拆解 / Altman Z'' / 估值分位
    只在拿到三表或估值序列时出现；港美股无对应数据集，整卡隐藏。 */
 function renderFundamentalDeep(f) {
   if (!f || !f.deep) return '';
   const cash = cashQualityCheck(f.deep);
   const asset = assetQualityCheck(f.deep);
   const dupont = dupontCheck(f.deep);
+  const altman = altmanZCheck(f.deep);
   const val = valuationCheck(f.deep, f);
-  if (!cash && !asset && !dupont && !val) return '';
+  if (!cash && !asset && !dupont && !altman && !val) return '';
   const levelBadge = { ok: '正常', watch: '关注', risk: '预警' };
   const levelCls = { ok: 'ok', watch: 'warn', risk: 'bad' };
+  const zBadge = { safe: '安全区', grey: '灰色区', distress: '困境区' };
+  const zCls = { safe: 'ok', grey: 'warn', distress: 'bad' };
   const items = [];
   if (cash) {
     items.push(`<div class="fin-item"><label>净现比</label><strong>${cash.ratio.toFixed(2)}</strong><span>${
@@ -913,6 +916,13 @@ function renderFundamentalDeep(f) {
       Number.isFinite(dupont.leverage) ? dupont.leverage.toFixed(2) : '—'
     }</span></div>`);
   }
+  if (altman) {
+    items.push(`<div class="fin-item"><label>Altman Z'' <em class="deep-tag ${zCls[altman.zone]}">${zBadge[altman.zone]}</em></label><strong>${altman.z.toFixed(
+      2
+    )}</strong><span>${/12-31$/.test(altman.date) ? '年报口径' : '累计口径'} · 营运资本 ${(altman.x1 * 100).toFixed(1)}% · 留存收益 ${(
+      altman.x2 * 100
+    ).toFixed(1)}% · EBIT ${(altman.x3 * 100).toFixed(1)}% · 权益/负债 ${altman.x4.toFixed(2)}</span></div>`);
+  }
   if (val) {
     items.push(`<div class="fin-item"><label>估值分位</label><strong>${
       Number.isFinite(val.pePercentile) ? `PE ${val.pePercentile}%` : '—'
@@ -926,6 +936,12 @@ function renderFundamentalDeep(f) {
   const warns = [];
   if (asset && asset.warnings.length) asset.warnings.forEach((w) => warns.push(w));
   if (cash && cash.ratio < 0.6) warns.push(`净现比 ${cash.ratio.toFixed(2)}，账面利润的现金支撑偏弱`);
+  if (altman && altman.zone === 'distress') {
+    warns.push(
+      `Altman Z'' ${altman.z.toFixed(2)}，落入财务困境区（< 1.1）；重资产 / 高杠杆行业（汽车、航空、地产、建筑）受供应链占款与租赁负债影响天然偏低，请与同业对照`
+    );
+  }
+  if (altman && altman.zone === 'grey') warns.push(`Altman Z'' ${altman.z.toFixed(2)}，处于灰色区（1.1 ~ 2.6），需关注杠杆与营运资本`);
   return `<div class="card financial-card fundamental-card">
     <div class="fin-head">
       <div>
@@ -940,7 +956,7 @@ function renderFundamentalDeep(f) {
         ? `<ul class="deep-warn">${warns.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`
         : '<p class="inline-note">现金流、应收存货与杠杆均未触发预警阈值。阈值仅基于公开报表，不构成审计意见。</p>'
     }
-    <div class="source-note" style="margin-top:8px">净现比 = 经营现金流 ÷ 归母净利；自由现金流 = 经营现金流 − 购建长期资产；杜邦 = 净利率 × 资产周转率 × 权益乘数；估值分位为近 5 年日频 PE(TTM) / PB 的历史分位。银行 / 保险的经营现金流含存贷款与保费，净现比不宜与工商业直接比较。</div>
+    <div class="source-note" style="margin-top:8px">净现比 = 经营现金流 ÷ 归母净利；自由现金流 = 经营现金流 − 购建长期资产；杜邦 = 净利率 × 资产周转率 × 权益乘数；估值分位为近 5 年日频 PE(TTM) / PB 的历史分位。银行 / 保险的经营现金流含存贷款与保费，净现比不宜与工商业直接比较。Altman Z'' = 6.56×营运资本/总资产 + 3.26×留存收益/总资产 + 6.72×EBIT/总资产 + 1.05×账面权益/总负债，取新兴市场非制造业修正版（不含营收/总资产项），<b>仅对非金融企业计算</b>，权重 8% 计入盈利与成长维度。</div>
   </div>`;
 }
 

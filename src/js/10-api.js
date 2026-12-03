@@ -1352,11 +1352,21 @@ const DEEP_REPORTS = {
   },
   income: {
     report: 'RPT_DMSK_FN_INCOME',
-    columns: 'SECUCODE,REPORT_DATE,DATE_TYPE_CODE,PARENT_NETPROFIT,TOTAL_OPERATE_INCOME,OPERATE_PROFIT',
+    columns: 'SECUCODE,REPORT_DATE,DATE_TYPE_CODE,PARENT_NETPROFIT,TOTAL_OPERATE_INCOME,OPERATE_PROFIT,FINANCE_EXPENSE',
   },
   cash: {
     report: 'RPT_DMSK_FN_CASHFLOW',
     columns: 'SECUCODE,REPORT_DATE,DATE_TYPE_CODE,NETCASH_OPERATE,CONSTRUCT_LONG_ASSET,NETCASH_INVEST',
+  },
+  /* 仅用于 Altman Z''：DMSK 系列没有流动资产/负债与留存收益科目，
+     GBALANCE 有完整科目但又只覆盖一般工商业——正好与「只做非金融版」的口径一致，
+     金融股返回空数组，由 altmanZCheck 自然降级。 */
+  gbalance: {
+    report: 'RPT_F10_FINANCE_GBALANCE',
+    /* 注意：GBALANCE 没有 DATE_TYPE_CODE 字段（带上会整体返回 9501 错误），
+       年报/季报类型改为按 REPORT_DATE 与利润表对齐后取，见 altmanZCheck。 */
+    columns:
+      'SECUCODE,REPORT_DATE,TOTAL_ASSETS,TOTAL_CURRENT_ASSETS,TOTAL_CURRENT_LIAB,TOTAL_LIABILITIES,TOTAL_EQUITY,TOTAL_PARENT_EQUITY,SURPLUS_RESERVE,UNASSIGN_RPOFIT',
   },
 };
 
@@ -1397,14 +1407,15 @@ async function getFundamentalDeep(stock) {
   const secucode = aShareSecucode(stock.code);
   if (!secucode) return null;
   return cached('deep:' + secucode, TTL.financial, async () => {
-    const [balance, income, cash, valuation] = await Promise.all([
+    const [balance, income, cash, valuation, gbalance] = await Promise.all([
       fetchDmskSeries(secucode, DEEP_REPORTS.balance).catch(() => []),
       fetchDmskSeries(secucode, DEEP_REPORTS.income).catch(() => []),
       fetchDmskSeries(secucode, DEEP_REPORTS.cash).catch(() => []),
       fetchValuationSeries(secucode).catch(() => []),
+      fetchDmskSeries(secucode, DEEP_REPORTS.gbalance).catch(() => []),
     ]);
     if (!balance.length && !income.length && !cash.length && !valuation.length) return null;
-    return { balance, income, cash, valuation, fetchedAt: Date.now() };
+    return { balance, income, cash, valuation, gbalance, fetchedAt: Date.now() };
   });
 }
 
