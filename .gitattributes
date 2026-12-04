@@ -1,0 +1,5 @@
+# 统一文本文件行尾为 LF。
+# Windows 上 core.autocrlf=true 会把工作区文件转成 CRLF，而 build.js 生成的
+# 单文件产物与 check.js 的逐字节比对均以 LF 为准，导致「index.html 与 src
+# 源码不一致」误报。gitattributes 的优先级高于 core.autocrlf。
+* text=auto eol=lf
