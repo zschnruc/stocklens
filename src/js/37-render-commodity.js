@@ -26,11 +26,11 @@ function commodityShell(stock) {
 
     <div id="overviewArea">
       <div id="chartSlot">${loadingCard('正在绘制商品 K 线…', 2)}</div>
-      <p class="inline-note commodity-inline">K 线来自东方财富商品连续合约，价格为 USD 计价；连续合约会随主力换月跳空，长周期比较时需注意移仓影响。</p>
+      <p class="inline-note commodity-inline">K 线来自新浪财经外盘期货连续合约，价格为 USD 计价；连续合约会随主力换月跳空，长周期比较时需注意移仓影响。外盘日线不提供成交量，因此量价维度不计入研判。</p>
     </div>
 
     <section class="section-block" id="technical">
-      ${sectionHead('02', '技术研判', '趋势、动量、随机、波动与量价五维度分析，基于日线本地计算')}
+      ${sectionHead('02', '技术研判', '趋势、动量、随机、波动四维分析基于日线本地计算；外盘期货无成交量，量价维度标注为不可用')}
       <div id="technicalSlot">${loadingCard('正在计算多维技术信号…', 4)}</div>
     </section>
 
@@ -38,7 +38,7 @@ function commodityShell(stock) {
       ${sectionHead('03', '数据边界', '本页只做公开行情与技术面的研究整理')}
       <article class="card commodity-limits">
         <div class="commodity-limit-grid">
-          <div><b>已提供</b><span>实时行情（腾讯财经）· 日/周/月与分钟 K 线（东方财富）· 五维技术研判（本地计算）</span></div>
+          <div><b>已提供</b><span>实时行情（腾讯财经）· 日/周/月 K 线（新浪财经）· 技术研判（本地计算，量价维度因无成交量自动跳过）</span></div>
           <div><b>暂不提供</b><span>库存数据（EIA / LME）· CFTC 持仓报告 · 期限结构曲线 · 商品专属综合评分</span></div>
           <div><b>为什么</b><span>上述数据缺少稳定且允许浏览器直连的免费来源，缺失时明确标注，不用估算值填充。</span></div>
         </div>
@@ -46,7 +46,7 @@ function commodityShell(stock) {
       </article>
     </section>
 
-    <p class="analysis-foot commodity-foot">行情来自腾讯财经公开接口，K 线来自东方财富，技术指标由浏览器本地计算。期货交易具有杠杆效应，境内相关业务需遵守监管规定；本页不提供交易入口，评分与信号不构成任何投资建议。</p>
+    <p class="analysis-foot commodity-foot">行情来自腾讯财经公开接口，K 线来自新浪财经外盘期货，技术指标由浏览器本地计算。期货交易具有杠杆效应，境内相关业务需遵守监管规定；本页不提供交易入口，评分与信号不构成任何投资建议。</p>
   </div>`;
 }
 

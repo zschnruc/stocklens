@@ -4,6 +4,10 @@
    ============================================================ */
 'use strict';
 
+function techDirCls(dir) {
+  return (SIGNAL_META[dir] || SIGNAL_META.unavailable).cls;
+}
+
 function techSignalBadge(dim) {
   const meta = SIGNAL_META[dim.dir] || SIGNAL_META.unavailable;
   return `<span class="tech-sig ${meta.cls}">${ico(dim.dir === 'bullish' ? 'trendUp' : dim.dir === 'bearish' ? 'trendDown' : 'info', 'sm')}${meta.label}</span>`;
@@ -23,7 +27,7 @@ function techRadarSVG(dims) {
     .map((_, i) => `<line class="tech-radar-axis" x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(angle(i)) * r).toFixed(1)}" y2="${(cy + Math.sin(angle(i)) * r).toFixed(1)}"></line>`)
     .join('');
   const consensusDir = signalDir(usable.reduce((a, d) => a + d.score, 0) / usable.length);
-  const area = `<polygon class="tech-radar-area ${SIGNAL_META[consensusDir].cls}" points="${radarPoints(cx, cy, r, vals)}"></polygon>`;
+  const area = `<polygon class="tech-radar-area ${(SIGNAL_META[consensusDir] || SIGNAL_META.unavailable).cls}" points="${radarPoints(cx, cy, r, vals)}"></polygon>`;
   const dots = dims.map((d, i) => {
     const rr = r * (clamp(vals[i], 0, 100) / 100);
     return `<circle class="tech-radar-dot" cx="${(cx + Math.cos(angle(i)) * rr).toFixed(1)}" cy="${(cy + Math.sin(angle(i)) * rr).toFixed(1)}" r="2.8"></circle>`;
@@ -84,7 +88,7 @@ function techDimCard(dim) {
   const head = `<div class="tech-dim-head">
     <span class="tech-dim-icon">${ico(dim.icon)}</span>
     <div class="tech-dim-title"><h4>${esc(dim.name)}</h4><p>${esc(dim.desc)}</p></div>
-    ${dim.available ? `<div class="tech-dim-score ${SIGNAL_META[dim.dir].cls}"><b>${dim.score}</b><small>/100</small></div>` : ''}
+    ${dim.available ? `<div class="tech-dim-score ${techDirCls(dim.dir)}"><b>${dim.score}</b><small>/100</small></div>` : ''}
   </div>`;
   if (!dim.available) {
     return `<article class="card tech-dim unavailable">
@@ -95,7 +99,7 @@ function techDimCard(dim) {
   const details = (dim.details || [])
     .map((line) => `<li>${esc(line)}</li>`)
     .join('');
-  return `<article class="card tech-dim ${SIGNAL_META[dim.dir].cls}">
+  return `<article class="card tech-dim ${techDirCls(dim.dir)}">
     ${head}
     <div class="tech-dim-signal">${techSignalBadge(dim)}<span>${esc(dim.note || '')}</span></div>
     <ul class="tech-details">${details}</ul>
@@ -137,12 +141,12 @@ function timingStatusCard(periodKlines) {
   const phaseIcon = state.phase === 'trend' ? 'trendUp' : state.phase === 'turn' ? 'activity' : 'layers';
   const metric = (label, value, cls) => `<div class="timing-metric"><div class="timing-metric-label">${label}</div><div class="timing-metric-value ${cls}">${value}</div></div>`;
   const alignScore = align.available ? align.score : '—';
-  const alignCls = align.available ? SIGNAL_META[align.dir].cls : 'unavailable';
+  const alignCls = align.available ? techDirCls(align.dir) : 'unavailable';
   const agreement = align.available ? `${align.agreement}%` : '—';
   const agreementCls = !align.available ? 'unavailable' : align.agreement >= 67 ? meta.cls : 'neutral';
   const latest = state.latest;
   const eventHtml = latest
-    ? `<div class="timing-event"><span class="timing-event-tag ${SIGNAL_META[latest.dir].cls}">${esc(latest.label)}</span><span>强度 ${latest.strength} · 距今 ${latest.barsAgo} 根日 K（${esc(latest.at)}）</span></div>`
+    ? `<div class="timing-event"><span class="timing-event-tag ${techDirCls(latest.dir)}">${esc(latest.label)}</span><span>强度 ${latest.strength} · 距今 ${latest.barsAgo} 根日 K（${esc(latest.at)}）</span></div>`
     : '<div class="timing-event"><span class="timing-event-tag">暂无事件</span><span>当前窗口未检测到交叉或突破</span></div>';
   const phaseCls = timingPhaseClass(state.phase, dir);
   const adviceHtml = `<div class="timing-advice ${advice.cls}">
@@ -195,7 +199,7 @@ function renderTechnicalSectionInner(result) {
       <article class="card tech-summary-card">
         <div class="card-kicker">${ico('spark')}研判说明</div>
         <ul class="tech-summary-list">
-          ${result.dims.map((d) => `<li><span class="tech-sum-dot ${SIGNAL_META[d.dir].cls}"></span><b>${esc(d.short)}</b>${d.available ? `${esc(SIGNAL_META[d.dir].label)} · ${d.score} 分` : '数据不足'}</li>`).join('')}
+          ${result.dims.map((d) => `<li><span class="tech-sum-dot ${techDirCls(d.dir)}"></span><b>${esc(d.short)}</b>${d.available ? `${esc((SIGNAL_META[d.dir] || SIGNAL_META.unavailable).label)} · ${d.score} 分` : '数据不足'}</li>`).join('')}
         </ul>
         <p class="tech-note">五维度等权合成综合信号；数据不足的维度自动剔除。技术指标基于历史价格的机械化计算，存在滞后与钝化可能，不构成买卖建议。</p>
       </article>

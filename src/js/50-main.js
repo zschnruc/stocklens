@@ -1200,9 +1200,15 @@ function bindCommodityData(token, stock) {
       state.core.kline = kline;
       state.coreSettled.add('kline');
       updateChart(kline);
-      const technical = analyzeTechnical(kline && kline.points);
-      state.technical = technical;
-      updateTechnicalSection(technical);
+      /* 技术研判单独兜底：渲染异常只影响该模块，不能把已拿到的 K 线图一起清空 */
+      try {
+        const technical = analyzeTechnical(kline && kline.points);
+        state.technical = technical;
+        updateTechnicalSection(technical);
+      } catch (e) {
+        state.technical = null;
+        updateTechnicalSection(null);
+      }
       prefetchTimingPeriods(token, (p) => getCommodityKline(stock, p));
     })
     .catch((err) => {

@@ -228,7 +228,9 @@ function techVolume(rows) {
   const n = rows.length;
   const vol5 = rows.slice(-5).reduce((a, p) => a + (Number.isFinite(p.volume) ? p.volume : 0), 0) / 5;
   const vol20 = rows.slice(-20).reduce((a, p) => a + (Number.isFinite(p.volume) ? p.volume : 0), 0) / 20;
-  if (!Number.isFinite(vol20) || vol20 <= 0) return { available: false, reason: '成交量数据不足' };
+  if (!Number.isFinite(vol20) || vol20 <= 0) {
+    return { available: false, reason: '成交量数据缺失（外盘期货日线不提供成交量），量价维度不计入研判' };
+  }
   const volRatio = vol5 / vol20;
 
   /* OBV：涨日加量、跌日减量，基于完整序列 */
@@ -321,8 +323,19 @@ function analyzeTechnical(points) {
   }
   const runners = { trend: techTrend, momentum: techMomentum, oscillator: techOscillator, volatility: techVolatility, volume: techVolume };
   const dims = TECH_DIMS.map((meta) => {
-    const result = runners[meta.key](rows);
-    return { ...meta, ...result, details: result.details || [] };
+    const result = runners[meta.key](rows) || {};
+    /* 兜底：不可用维度必须带 dir / score，否则渲染层取 SIGNAL_META[undefined] 会抛错，
+       连带把已经拿到的 K 线图也一起清空（外盘期货无量即属此列）。 */
+    const available = !!result.available;
+    return {
+      ...meta,
+      ...result,
+      available,
+      score: available ? result.score : null,
+      dir: available ? result.dir || 'unavailable' : 'unavailable',
+      details: result.details || [],
+      reason: result.reason || (available ? '' : '数据不足'),
+    };
   });
   return { ...base, dims, consensus: techConsensus(dims) };
 }

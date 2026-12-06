@@ -317,13 +317,26 @@ function renderScoreCard(score, createdAt) {
   </aside>`;
 }
 
+/* 周期切换：没有免费分钟源的市场（外盘期货 / 港股 / 美股）把分钟档位置灰，
+   避免点了才报错、还把已有 K 线清掉 */
+function klinePeriodBlocked(period) {
+  if (!isIntradayPeriod(period)) return '';
+  const s = state.stock || {};
+  const market = s.market || '';
+  if (s.kind === 'commodity' || market === 'COMMODITY') return '外盘期货日线免费源不提供分钟线';
+  if (market === 'HK' || market === 'US') return '港美股暂无免费分钟线';
+  return '';
+}
+
 function chartPeriodTabs() {
   const cur = state.klinePeriod || 'day';
   return `<div class="kline-tabs" role="tablist" aria-label="K 线周期">${KLINE_PERIODS
-    .map(
-      (p) =>
-        `<button class="kline-tab ${cur === p ? 'active' : ''}" type="button" role="tab" aria-selected="${cur === p}" title="${KLINE_PERIOD_META[p] || p}" data-action="kline-period" data-period="${p}">${KLINE_PERIOD_LABELS[p] || p}</button>`
-    )
+    .map((p) => {
+      const blocked = klinePeriodBlocked(p);
+      return `<button class="kline-tab ${cur === p ? 'active' : ''}" type="button" role="tab" aria-selected="${cur === p}" ${
+        blocked ? `disabled title="${blocked}"` : `title="${KLINE_PERIOD_META[p] || p}"`
+      } data-action="kline-period" data-period="${p}">${KLINE_PERIOD_LABELS[p] || p}</button>`;
+    })
     .join('')}</div>`;
 }
 
@@ -337,13 +350,15 @@ function chartZoomControls(rowsCount) {
   </span>`;
 }
 
-/* 副图档位 + BOLL 开关（FR-4.1 / FR-4.5 / FR-4.7） */
-function chartSubControls(rowsCount) {
-  const cur = state.subChart || 'volume';
+/* 副图档位 + BOLL 开关（FR-4.1 / FR-4.5 / FR-4.7）
+   hasVolume=false（外盘期货日线等无量数据源）时成交量档位置灰，默认改看 MACD */
+function chartSubControls(rowsCount, hasVolume = true) {
+  const cur = effectiveSubChart(hasVolume);
   const tabs = KLINE_SUBS.map((s) => {
-    const ok = subAvailable(s.key, rowsCount);
+    const ok = subAvailable(s.key, rowsCount) && (s.key !== 'volume' || hasVolume);
+    const why = s.key === 'volume' && !hasVolume ? '该数据源不提供成交量' : '数据不足，无法计算';
     return `<button class="kline-tab sub-tab ${cur === s.key ? 'active' : ''}" type="button" ${
-      ok ? '' : 'disabled title="数据不足，无法计算"'
+      ok ? '' : `disabled title="${why}"`
     } aria-pressed="${cur === s.key}" data-action="kline-sub" data-sub="${s.key}">${s.label}</button>`;
   }).join('');
   const bollOk = rowsCount >= 20;
@@ -354,6 +369,12 @@ function chartSubControls(rowsCount) {
     <span class="sub-label">副图</span>${tabs}${boll}
     ${subLegendHTML(cur)}
   </div>`;
+}
+
+/* 当前副图：用户选的档位优先；选了成交量但没有成交量时自动退回 MACD */
+function effectiveSubChart(hasVolume = true) {
+  const want = state.subChart || (hasVolume ? 'volume' : 'macd');
+  return want === 'volume' && !hasVolume ? 'macd' : want;
 }
 
 function subLegendHTML(sub) {
@@ -404,11 +425,13 @@ function renderChartSection(kline) {
   const isEtf = !!(state.stock && (state.stock.kind === 'etf' || isEtfCode(state.stock.code || '')));
   /* 兜底数据源（腾讯不复权 / 新浪日线）不是前复权序列，标签需如实标注 */
   const adjusted = !isCoin && !isEtf && !isCommodity && !/不复权/.test(String(kline.source || ''));
+  /* 有无成交量：外盘期货日线（新浪）整列为 0，成交量副图与量价维度都无从计算 */
+  const hasVolume = pts.some((p) => Number.isFinite(p.volume) && p.volume > 0);
   const candles = renderCandlestick(pts, {
     key: chartKey,
     period,
     window: KLINE_WINDOW[period] || 240,
-    sub: state.subChart || 'volume',
+    sub: effectiveSubChart(hasVolume),
     boll: !!state.bollOn,
     targets: anchors,
   });
@@ -433,7 +456,7 @@ function renderChartSection(kline) {
         <span class="kline-meta" data-role="kline-range">${esc(fmtDate(first.date, intraday))} — ${esc(fmtDate(last.date, intraday))} · ${pts.length} 根</span>
         <span class="kline-meta">${adjusted ? '前复权 · ' : ''}${periodLabel}${isCoin ? ' · UTC' : ''}</span>
         ${/兜底/.test(String(kline.source || '')) ? `<span class="kline-note">数据源：${esc(kline.source)}</span>` : ''}</div>
-      ${chartSubControls(pts.length)}
+      ${chartSubControls(pts.length, hasVolume)}
       ${anchors ? '<span class="kline-note">目标价为研报发布口径，前复权 K 线在最新交易日与实际价格基本一致</span>' : ''}
       ${chartBody}
     </div>
@@ -468,9 +491,12 @@ function renderOverview(score, kline) {
    技术面与风险调整收益都只依赖日 K，一处失败会同时打空两维，所以原因必须可见。 */
 function klineEmptyDesc(error, tail) {
   const reason = String(error || '').trim();
-  return reason
-    ? `K 线获取失败：${reason}。技术面与风险调整两维均已按不可用处理，可点右上角刷新重试。`
-    : tail;
+  if (!reason) return tail;
+  const s = state.stock || {};
+  const isCommodity = s.kind === 'commodity' || s.market === 'COMMODITY';
+  const isCoin = s.kind === 'coin' || s.market === 'CRYPTO';
+  const impact = isCommodity || isCoin ? '技术研判已按不可用处理' : '技术面与风险调整两维均已按不可用处理';
+  return `K 线获取失败：${reason}。${impact}，可点右上角刷新重试。`;
 }
 
 function updateHeaderIndustry(profile) {

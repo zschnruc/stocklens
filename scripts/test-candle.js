@@ -189,6 +189,29 @@ function auditCandlestick(html, expectBars) {
   check('数据不足时五维度降级为不可用', techShort.dims.every((d) => !d.available) && !techShort.consensus.available);
   const techNull = analyzeTechnical(null);
   check('null 输入安全降级', techNull.rows === 0 && techNull.dims.length === 5);
+  /* 外盘期货日线整列为 0 成交量：量价维度必须带 dir='unavailable'，否则渲染层报错并清空 K 线图 */
+  const noVolRows = techRows.map((r) => ({ ...r, volume: 0 }));
+  const techNoVol = analyzeTechnical(noVolRows);
+  const volDim = techNoVol.dims.find((d) => d.key === 'volume');
+  check('无量数据：量价维度不可用且带合法 dir', volDim && !volDim.available && volDim.dir === 'unavailable' && volDim.score === null);
+  check('无量数据：全部维度 dir 均可渲染', techNoVol.dims.every((d) => !!SIGNAL_META[d.dir]));
+  check('无量数据：综合研判仍可用（4/5 维）', techNoVol.consensus.available && techNoVol.dims.filter((d) => d.available).length === 4);
+  check('无量原因文案指明数据源缺失', /不提供成交量/.test(volDim.reason));
+  check('无量数据：技术章节可渲染且标注量价不可用', (() => {
+    global.state = { stock: { market: 'COMMODITY', kind: 'commodity', code: 'SI' }, periodKlines: {}, subChart: null, bollOn: false };
+    const html = renderTechnicalSectionInner(techNoVol);
+    return /量价/.test(html) && /不提供成交量/.test(html) && !/tech-dim-card-\$\{/.test(html);
+  })());
+  check('无量数据：副图默认退到 MACD、成交量档置灰', (() => {
+    global.state = { stock: { market: 'COMMODITY', kind: 'commodity' }, periodKlines: {}, subChart: null, bollOn: false };
+    const html = chartSubControls(240, false);
+    return /data-sub="macd">MACD/.test(html) && /disabled title="该数据源不提供成交量"[^>]*data-sub="volume"/.test(html);
+  })());
+  check('外盘期货分钟档位置灰、日周月可用', (() => {
+    global.state = { stock: { market: 'COMMODITY', kind: 'commodity' }, klinePeriod: 'day', periodKlines: {}, subChart: null, bollOn: false };
+    const html = chartPeriodTabs();
+    return /disabled title="外盘期货日线免费源不提供分钟线"/.test(html) && /data-period="week"/.test(html) && !/data-period="week"[^>]*disabled/.test(html);
+  })());
 
   console.log('高分榜 / 反向选股（FR-8，离线纯函数）');
   /* push2 榜单行 → 股票对象 */

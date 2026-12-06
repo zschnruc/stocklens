@@ -1875,7 +1875,7 @@ color:var(--faint);
     </div>
     <div class="footer-meta">
       <p>数据来源：腾讯财经 · 东方财富 · 新浪财经公开接口</p>
-      <p>研值 StockLens v2.13.0 · 构建于 2026/12/4 09:22:33</p>
+      <p>研值 StockLens v2.13.1 · 构建于 2026/12/6 08:52:46</p>
       <p>本工具仅供研究学习，评分不构成投资建议。市场有风险，投资需谨慎。</p>
     </div>
   </div>
@@ -6205,7 +6205,9 @@ if (rows.length < 25) return { available: false, reason: '需要至少 25 根日
 const n = rows.length;
 const vol5 = rows.slice(-5).reduce((a, p) => a + (Number.isFinite(p.volume) ? p.volume : 0), 0) / 5;
 const vol20 = rows.slice(-20).reduce((a, p) => a + (Number.isFinite(p.volume) ? p.volume : 0), 0) / 20;
-if (!Number.isFinite(vol20) || vol20 <= 0) return { available: false, reason: '成交量数据不足' };
+if (!Number.isFinite(vol20) || vol20 <= 0) {
+return { available: false, reason: '成交量数据缺失（外盘期货日线不提供成交量），量价维度不计入研判' };
+}
 const volRatio = vol5 / vol20;
 let obv = 0;
 const obvSeries = [];
@@ -6289,8 +6291,17 @@ consensus: techConsensus([]),
 }
 const runners = { trend: techTrend, momentum: techMomentum, oscillator: techOscillator, volatility: techVolatility, volume: techVolume };
 const dims = TECH_DIMS.map((meta) => {
-const result = runners[meta.key](rows);
-return { ...meta, ...result, details: result.details || [] };
+const result = runners[meta.key](rows) || {};
+const available = !!result.available;
+return {
+...meta,
+...result,
+available,
+score: available ? result.score : null,
+dir: available ? result.dir || 'unavailable' : 'unavailable',
+details: result.details || [],
+reason: result.reason || (available ? '' : '数据不足'),
+};
 });
 return { ...base, dims, consensus: techConsensus(dims) };
 }
@@ -9233,13 +9244,23 @@ return `<aside class="card score-card">
     )} · 评分不构成投资建议</div>
   </aside>`;
 }
+function klinePeriodBlocked(period) {
+if (!isIntradayPeriod(period)) return '';
+const s = state.stock || {};
+const market = s.market || '';
+if (s.kind === 'commodity' || market === 'COMMODITY') return '外盘期货日线免费源不提供分钟线';
+if (market === 'HK' || market === 'US') return '港美股暂无免费分钟线';
+return '';
+}
 function chartPeriodTabs() {
 const cur = state.klinePeriod || 'day';
 return `<div class="kline-tabs" role="tablist" aria-label="K 线周期">${KLINE_PERIODS
-    .map(
-      (p) =>
-        `<button class="kline-tab ${cur === p ? 'active' : ''}" type="button" role="tab" aria-selected="${cur === p}" title="${KLINE_PERIOD_META[p] || p}" data-action="kline-period" data-period="${p}">${KLINE_PERIOD_LABELS[p] || p}</button>`
-    )
+    .map((p) => {
+      const blocked = klinePeriodBlocked(p);
+      return `<button class="kline-tab ${cur === p ? 'active' : ''}" type="button" role="tab" aria-selected="${cur === p}" ${
+        blocked ? `disabled title="${blocked}"` : `title="${KLINE_PERIOD_META[p] || p}"`
+      } data-action="kline-period" data-period="${p}">${KLINE_PERIOD_LABELS[p] || p}</button>`;
+    })
     .join('')}</div>`;
 }
 function chartZoomControls(rowsCount) {
@@ -9250,12 +9271,13 @@ return `<span class="kline-zoom" role="group" aria-label="K 线缩放">
     <button class="kline-tab" type="button" data-action="kline-zoom" data-dir="in" title="放大（滚轮向上 / 双指张开）">＋</button>
   </span>`;
 }
-function chartSubControls(rowsCount) {
-const cur = state.subChart || 'volume';
+function chartSubControls(rowsCount, hasVolume = true) {
+const cur = effectiveSubChart(hasVolume);
 const tabs = KLINE_SUBS.map((s) => {
-const ok = subAvailable(s.key, rowsCount);
+const ok = subAvailable(s.key, rowsCount) && (s.key !== 'volume' || hasVolume);
+const why = s.key === 'volume' && !hasVolume ? '该数据源不提供成交量' : '数据不足，无法计算';
 return `<button class="kline-tab sub-tab ${cur === s.key ? 'active' : ''}" type="button" ${
-      ok ? '' : 'disabled title="数据不足，无法计算"'
+      ok ? '' : `disabled title="${why}"`
     } aria-pressed="${cur === s.key}" data-action="kline-sub" data-sub="${s.key}">${s.label}</button>`;
 }).join('');
 const bollOk = rowsCount >= 20;
@@ -9266,6 +9288,10 @@ return `<div class="kline-subhead">
     <span class="sub-label">副图</span>${tabs}${boll}
     ${subLegendHTML(cur)}
   </div>`;
+}
+function effectiveSubChart(hasVolume = true) {
+const want = state.subChart || (hasVolume ? 'volume' : 'macd');
+return want === 'volume' && !hasVolume ? 'macd' : want;
 }
 function subLegendHTML(sub) {
 if (sub === 'macd') return `<span class="kline-legend" aria-hidden="true"><i class="a"></i>DIF<i class="b"></i>DEA</span>`;
@@ -9308,11 +9334,12 @@ const isCoin = !!(state.stock && (state.stock.kind === 'coin' || state.stock.mar
 const isCommodity = !!(state.stock && (state.stock.kind === 'commodity' || state.stock.market === 'COMMODITY'));
 const isEtf = !!(state.stock && (state.stock.kind === 'etf' || isEtfCode(state.stock.code || '')));
 const adjusted = !isCoin && !isEtf && !isCommodity && !/不复权/.test(String(kline.source || ''));
+const hasVolume = pts.some((p) => Number.isFinite(p.volume) && p.volume > 0);
 const candles = renderCandlestick(pts, {
 key: chartKey,
 period,
 window: KLINE_WINDOW[period] || 240,
-sub: state.subChart || 'volume',
+sub: effectiveSubChart(hasVolume),
 boll: !!state.bollOn,
 targets: anchors,
 });
@@ -9336,7 +9363,7 @@ return `<article class="card chart-card">
         <span class="kline-meta" data-role="kline-range">${esc(fmtDate(first.date, intraday))} — ${esc(fmtDate(last.date, intraday))} · ${pts.length} 根</span>
         <span class="kline-meta">${adjusted ? '前复权 · ' : ''}${periodLabel}${isCoin ? ' · UTC' : ''}</span>
         ${/兜底/.test(String(kline.source || '')) ? `<span class="kline-note">数据源：${esc(kline.source)}</span>` : ''}</div>
-      ${chartSubControls(pts.length)}
+      ${chartSubControls(pts.length, hasVolume)}
       ${anchors ? '<span class="kline-note">目标价为研报发布口径，前复权 K 线在最新交易日与实际价格基本一致</span>' : ''}
       ${chartBody}
     </div>
@@ -9367,9 +9394,12 @@ hydrateCandles(overview);
 }
 function klineEmptyDesc(error, tail) {
 const reason = String(error || '').trim();
-return reason
-? `K 线获取失败：${reason}。技术面与风险调整两维均已按不可用处理，可点右上角刷新重试。`
-: tail;
+if (!reason) return tail;
+const s = state.stock || {};
+const isCommodity = s.kind === 'commodity' || s.market === 'COMMODITY';
+const isCoin = s.kind === 'coin' || s.market === 'CRYPTO';
+const impact = isCommodity || isCoin ? '技术研判已按不可用处理' : '技术面与风险调整两维均已按不可用处理';
+return `K 线获取失败：${reason}。${impact}，可点右上角刷新重试。`;
 }
 function updateHeaderIndustry(profile) {
 const el = $('#industryBadge');
@@ -9913,6 +9943,9 @@ item.hidden = !!q && !text.includes(q);
 /* ===== js/32-render-technical.js ===== */
 
 'use strict';
+function techDirCls(dir) {
+return (SIGNAL_META[dir] || SIGNAL_META.unavailable).cls;
+}
 function techSignalBadge(dim) {
 const meta = SIGNAL_META[dim.dir] || SIGNAL_META.unavailable;
 return `<span class="tech-sig ${meta.cls}">${ico(dim.dir === 'bullish' ? 'trendUp' : dim.dir === 'bearish' ? 'trendDown' : 'info', 'sm')}${meta.label}</span>`;
@@ -9930,7 +9963,7 @@ const axes = dims
 .map((_, i) => `<line class="tech-radar-axis" x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(angle(i)) * r).toFixed(1)}" y2="${(cy + Math.sin(angle(i)) * r).toFixed(1)}"></line>`)
 .join('');
 const consensusDir = signalDir(usable.reduce((a, d) => a + d.score, 0) / usable.length);
-const area = `<polygon class="tech-radar-area ${SIGNAL_META[consensusDir].cls}" points="${radarPoints(cx, cy, r, vals)}"></polygon>`;
+const area = `<polygon class="tech-radar-area ${(SIGNAL_META[consensusDir] || SIGNAL_META.unavailable).cls}" points="${radarPoints(cx, cy, r, vals)}"></polygon>`;
 const dots = dims.map((d, i) => {
 const rr = r * (clamp(vals[i], 0, 100) / 100);
 return `<circle class="tech-radar-dot" cx="${(cx + Math.cos(angle(i)) * rr).toFixed(1)}" cy="${(cy + Math.sin(angle(i)) * rr).toFixed(1)}" r="2.8"></circle>`;
@@ -9987,7 +10020,7 @@ function techDimCard(dim) {
 const head = `<div class="tech-dim-head">
     <span class="tech-dim-icon">${ico(dim.icon)}</span>
     <div class="tech-dim-title"><h4>${esc(dim.name)}</h4><p>${esc(dim.desc)}</p></div>
-    ${dim.available ? `<div class="tech-dim-score ${SIGNAL_META[dim.dir].cls}"><b>${dim.score}</b><small>/100</small></div>` : ''}
+    ${dim.available ? `<div class="tech-dim-score ${techDirCls(dim.dir)}"><b>${dim.score}</b><small>/100</small></div>` : ''}
   </div>`;
 if (!dim.available) {
 return `<article class="card tech-dim unavailable">
@@ -9998,7 +10031,7 @@ return `<article class="card tech-dim unavailable">
 const details = (dim.details || [])
 .map((line) => `<li>${esc(line)}</li>`)
 .join('');
-return `<article class="card tech-dim ${SIGNAL_META[dim.dir].cls}">
+return `<article class="card tech-dim ${techDirCls(dim.dir)}">
     ${head}
     <div class="tech-dim-signal">${techSignalBadge(dim)}<span>${esc(dim.note || '')}</span></div>
     <ul class="tech-details">${details}</ul>
@@ -10032,12 +10065,12 @@ const meta = SIGNAL_META[dir] || SIGNAL_META.unavailable;
 const phaseIcon = state.phase === 'trend' ? 'trendUp' : state.phase === 'turn' ? 'activity' : 'layers';
 const metric = (label, value, cls) => `<div class="timing-metric"><div class="timing-metric-label">${label}</div><div class="timing-metric-value ${cls}">${value}</div></div>`;
 const alignScore = align.available ? align.score : '—';
-const alignCls = align.available ? SIGNAL_META[align.dir].cls : 'unavailable';
+const alignCls = align.available ? techDirCls(align.dir) : 'unavailable';
 const agreement = align.available ? `${align.agreement}%` : '—';
 const agreementCls = !align.available ? 'unavailable' : align.agreement >= 67 ? meta.cls : 'neutral';
 const latest = state.latest;
 const eventHtml = latest
-? `<div class="timing-event"><span class="timing-event-tag ${SIGNAL_META[latest.dir].cls}">${esc(latest.label)}</span><span>强度 ${latest.strength} · 距今 ${latest.barsAgo} 根日 K（${esc(latest.at)}）</span></div>`
+? `<div class="timing-event"><span class="timing-event-tag ${techDirCls(latest.dir)}">${esc(latest.label)}</span><span>强度 ${latest.strength} · 距今 ${latest.barsAgo} 根日 K（${esc(latest.at)}）</span></div>`
 : '<div class="timing-event"><span class="timing-event-tag">暂无事件</span><span>当前窗口未检测到交叉或突破</span></div>';
 const phaseCls = timingPhaseClass(state.phase, dir);
 const adviceHtml = `<div class="timing-advice ${advice.cls}">
@@ -10085,7 +10118,7 @@ return `${techConsensusCard(result)}
       <article class="card tech-summary-card">
         <div class="card-kicker">${ico('spark')}研判说明</div>
         <ul class="tech-summary-list">
-          ${result.dims.map((d) => `<li><span class="tech-sum-dot ${SIGNAL_META[d.dir].cls}"></span><b>${esc(d.short)}</b>${d.available ? `${esc(SIGNAL_META[d.dir].label)} · ${d.score} 分` : '数据不足'}</li>`).join('')}
+          ${result.dims.map((d) => `<li><span class="tech-sum-dot ${techDirCls(d.dir)}"></span><b>${esc(d.short)}</b>${d.available ? `${esc((SIGNAL_META[d.dir] || SIGNAL_META.unavailable).label)} · ${d.score} 分` : '数据不足'}</li>`).join('')}
         </ul>
         <p class="tech-note">五维度等权合成综合信号；数据不足的维度自动剔除。技术指标基于历史价格的机械化计算，存在滞后与钝化可能，不构成买卖建议。</p>
       </article>
@@ -10948,11 +10981,11 @@ return `<div class="analysis-wrap" id="analysisWrap">
 
     <div id="overviewArea">
       <div id="chartSlot">${loadingCard('正在绘制商品 K 线…', 2)}</div>
-      <p class="inline-note commodity-inline">K 线来自东方财富商品连续合约，价格为 USD 计价；连续合约会随主力换月跳空，长周期比较时需注意移仓影响。</p>
+      <p class="inline-note commodity-inline">K 线来自新浪财经外盘期货连续合约，价格为 USD 计价；连续合约会随主力换月跳空，长周期比较时需注意移仓影响。外盘日线不提供成交量，因此量价维度不计入研判。</p>
     </div>
 
     <section class="section-block" id="technical">
-      ${sectionHead('02', '技术研判', '趋势、动量、随机、波动与量价五维度分析，基于日线本地计算')}
+      ${sectionHead('02', '技术研判', '趋势、动量、随机、波动四维分析基于日线本地计算；外盘期货无成交量，量价维度标注为不可用')}
       <div id="technicalSlot">${loadingCard('正在计算多维技术信号…', 4)}</div>
     </section>
 
@@ -10960,7 +10993,7 @@ return `<div class="analysis-wrap" id="analysisWrap">
       ${sectionHead('03', '数据边界', '本页只做公开行情与技术面的研究整理')}
       <article class="card commodity-limits">
         <div class="commodity-limit-grid">
-          <div><b>已提供</b><span>实时行情（腾讯财经）· 日/周/月与分钟 K 线（东方财富）· 五维技术研判（本地计算）</span></div>
+          <div><b>已提供</b><span>实时行情（腾讯财经）· 日/周/月 K 线（新浪财经）· 技术研判（本地计算，量价维度因无成交量自动跳过）</span></div>
           <div><b>暂不提供</b><span>库存数据（EIA / LME）· CFTC 持仓报告 · 期限结构曲线 · 商品专属综合评分</span></div>
           <div><b>为什么</b><span>上述数据缺少稳定且允许浏览器直连的免费来源，缺失时明确标注，不用估算值填充。</span></div>
         </div>
@@ -10968,7 +11001,7 @@ return `<div class="analysis-wrap" id="analysisWrap">
       </article>
     </section>
 
-    <p class="analysis-foot commodity-foot">行情来自腾讯财经公开接口，K 线来自东方财富，技术指标由浏览器本地计算。期货交易具有杠杆效应，境内相关业务需遵守监管规定；本页不提供交易入口，评分与信号不构成任何投资建议。</p>
+    <p class="analysis-foot commodity-foot">行情来自腾讯财经公开接口，K 线来自新浪财经外盘期货，技术指标由浏览器本地计算。期货交易具有杠杆效应，境内相关业务需遵守监管规定；本页不提供交易入口，评分与信号不构成任何投资建议。</p>
   </div>`;
 }
 function commodityHeaderSkeleton(stock) {
@@ -12486,9 +12519,14 @@ state.periodKlines.day = kline;
 state.core.kline = kline;
 state.coreSettled.add('kline');
 updateChart(kline);
+try {
 const technical = analyzeTechnical(kline && kline.points);
 state.technical = technical;
 updateTechnicalSection(technical);
+} catch (e) {
+state.technical = null;
+updateTechnicalSection(null);
+}
 prefetchTimingPeriods(token, (p) => getCommodityKline(stock, p));
 })
 .catch((err) => {
