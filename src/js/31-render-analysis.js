@@ -325,6 +325,7 @@ function klinePeriodBlocked(period) {
   const market = s.market || '';
   if (s.kind === 'commodity' || market === 'COMMODITY') return '外盘期货日线免费源不提供分钟线';
   if (market === 'HK' || market === 'US') return '港美股暂无免费分钟线';
+  if (s.kind !== 'coin' && aSharePrefix(s.code || '') === 'bj') return '北交所暂无免费分钟线';
   return '';
 }
 
@@ -423,8 +424,9 @@ function renderChartSection(kline) {
   const isCoin = !!(state.stock && (state.stock.kind === 'coin' || state.stock.market === 'CRYPTO'));
   const isCommodity = !!(state.stock && (state.stock.kind === 'commodity' || state.stock.market === 'COMMODITY'));
   const isEtf = !!(state.stock && (state.stock.kind === 'etf' || isEtfCode(state.stock.code || '')));
-  /* 兜底数据源（腾讯不复权 / 新浪日线）不是前复权序列，标签需如实标注 */
-  const adjusted = !isCoin && !isEtf && !isCommodity && !/不复权/.test(String(kline.source || ''));
+  /* 兜底数据源（腾讯不复权 / 新浪日线）不是前复权序列，标签需如实标注；
+     分钟线是原始成交价、不复权，标成「前复权」会误导除权日的观察 */
+  const adjusted = !isCoin && !isEtf && !isCommodity && !intraday && !/不复权/.test(String(kline.source || ''));
   /* 有无成交量：外盘期货日线（新浪）整列为 0，成交量副图与量价维度都无从计算 */
   const hasVolume = pts.some((p) => Number.isFinite(p.volume) && p.volume > 0);
   const candles = renderCandlestick(pts, {

@@ -104,6 +104,11 @@ function auditCandlestick(html, expectBars) {
     ['港股 日K', 'hk00700', 'day', false, 240],
     ['美股 日K', 'usAAPL.OQ', 'day', true, 240],
     ['美股 周K', 'usAAPL.OQ', 'week', true, 260],
+    /* 分钟档：v2.15 修掉腾讯 mkline 的周期写法错误（60m→m60），此前这三档全线 param error */
+    ['A股 60分', 'sh600519', '60m', false, 180],
+    ['A股 15分', 'sh600519', '15m', false, 180],
+    ['A股 5分', 'sh600519', '5m', false, 180],
+    ['ETF 5分', 'sh510300', '5m', false, 180],
   ];
   for (const [label, key, period, isUS, win] of cases) {
     try {
@@ -120,6 +125,23 @@ function auditCandlestick(html, expectBars) {
   }
 
   console.log('边界与降级');
+  /* 分钟线日期必须带时分，否则横轴与浮层会退化成纯日期、看不出 5/15/60 分差别 */
+  try {
+    const m5 = await fetchKline('sh600519', '5m');
+    const shaped = m5.every((p) => /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(p.date));
+    check(`分钟线日期带时分（${m5.length} 根，首根 ${m5[0] && m5[0].date}）`, shaped);
+    check('分钟刻度为 5 的倍数', m5.every((p) => Number(p.date.slice(14, 16)) % 5 === 0));
+  } catch (err) {
+    failures += 1;
+    console.error(`  ✗ 分钟线日期格式 — 接口失败: ${err.message}`);
+  }
+  /* 北交所与港美股明确置灰：分时接口不覆盖，必须报错而不是返回空图 */
+  try {
+    await fetchKline('bj430047', '5m');
+    check('北交所分钟线明确报错', false, '应抛错但返回了数据');
+  } catch (err) {
+    check('北交所分钟线明确报错', /北交所暂无免费分钟线/.test(err.message), err.message);
+  }
   const one = renderCandlestick([{ date: '2026-01-01', open: 1, close: 1, high: 1, low: 1, volume: 1 }], {});
   check('单根数据返回空（触发 sparkline 降级）', one === '');
   check('null 数据返回空', renderCandlestick(null, {}) === '');
@@ -573,7 +595,9 @@ function auditCandlestick(html, expectBars) {
   check('周期归一化支持分钟线', normalizeKlinePeriod('5m') === '5m' && normalizeKlinePeriod('15m') === '15m' && normalizeKlinePeriod('60m') === '60m');
   check('非法周期回退日线', normalizeKlinePeriod('30m') === 'day');
   check('isIntradayPeriod 识别分钟线', isIntradayPeriod('5m') && isIntradayPeriod('60m') && !isIntradayPeriod('day'));
-  check('东财分钟参数与默认窗口', EM_KLT['60m'] === 60 && EM_KLT['5m'] === 5 && KLINE_COUNT['5m'] === 240 && KLINE_WINDOW['15m'] === 180);
+  check('东财分钟参数与默认窗口', EM_KLT['60m'] === 60 && EM_KLT['5m'] === 5 && KLINE_COUNT['5m'] === 480 && KLINE_WINDOW['15m'] === 180);
+  check('腾讯分钟周期映射为 m5/m15/m60', TENCENT_MIN_PERIOD['5m'] === 'm5' && TENCENT_MIN_PERIOD['15m'] === 'm15' && TENCENT_MIN_PERIOD['60m'] === 'm60');
+  check('分钟档根数按交易日密度递增', KLINE_COUNT['5m'] > KLINE_COUNT['15m'] && KLINE_COUNT['15m'] >= KLINE_COUNT['60m']);
   check('分钟线 beg 为 8 位日期', /^\d{8}$/.test(emBegDate('5m')) && /^\d{8}$/.test(emBegDate('day')));
   check('美股东财 secid 映射市场号', emUsSecid({ rawCode: 'AAPL.OQ' }) === '105.AAPL' && emUsSecid({ rawCode: 'BABA.N' }) === '106.BABA' && emUsSecid({ code: 'NVDA' }) === '105.NVDA');
   check('分钟刻度显示月日与时间', candleDateLabel('2026-11-19 09:35', '5m') === '11-19 09:35' && candleDateLabel('2026-11-19', 'day') === '11-19');

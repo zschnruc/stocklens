@@ -1875,7 +1875,7 @@ color:var(--faint);
     </div>
     <div class="footer-meta">
       <p>数据来源：腾讯财经 · 东方财富 · 新浪财经公开接口</p>
-      <p>研值 StockLens v2.14.0 · 构建于 2026/12/6 08:59:38</p>
+      <p>研值 StockLens v2.15.0 · 构建于 2026/12/6 09:14:08</p>
       <p>本工具仅供研究学习，评分不构成投资建议。市场有风险，投资需谨慎。</p>
     </div>
   </div>
@@ -3053,7 +3053,8 @@ const INTRADAY_PERIODS = ['60m', '15m', '5m'];
 const KLINE_PERIOD_LABELS = { day: '日K', week: '周K', month: '月K', '60m': '60分', '15m': '15分', '5m': '5分' };
 const KLINE_PERIOD_META = { day: '日K', week: '周K', month: '月K', '60m': '60 分钟', '15m': '15 分钟', '5m': '5 分钟' };
 const KLINE_WINDOW = { day: 240, week: 260, month: 140, '60m': 180, '15m': 180, '5m': 180 };
-const KLINE_COUNT = { day: 320, week: 260, month: 140, '60m': 240, '15m': 240, '5m': 240 };
+const KLINE_COUNT = { day: 320, week: 260, month: 140, '60m': 320, '15m': 320, '5m': 480 };
+const TENCENT_MIN_PERIOD = { '60m': 'm60', '15m': 'm15', '5m': 'm5' };
 const EM_KLT = { day: 101, week: 102, month: 103, '60m': 60, '15m': 15, '5m': 5 };
 const EM_BEG = { day: '20230101', week: '20180101', month: '20100101' };
 const EM_BEG_DAYS = { '60m': 200, '15m': 60, '5m': 20 };
@@ -3227,10 +3228,14 @@ if (intraday) {
 if (isUS || stock.market === 'HK') {
 throw new Error('港美股分钟线暂不可用，请切换日/周/月');
 }
-const url = `${API.mKline}?param=${encodeURIComponent(key)},${p},,,${count}`;
+if (/^bj/i.test(key)) {
+throw new Error('北交所暂无免费分钟线，请切换日/周/月');
+}
+const mp = TENCENT_MIN_PERIOD[p] || 'm5';
+const url = `${API.mKline}?param=${encodeURIComponent(key)},${mp},,${count}`;
 const data = await fetchJSON(url, { timeout: 15000 });
 const block = data && data.data && (data.data[key] || Object.values(data.data)[0]);
-const points = parseTencentMinKlines(block && block[p]);
+const points = parseTencentMinKlines(block && block[mp]);
 if (points.length < 5) throw new Error('分时 K 线数据暂不可用');
 return build(points, '腾讯财经');
 }
@@ -9298,6 +9303,7 @@ const s = state.stock || {};
 const market = s.market || '';
 if (s.kind === 'commodity' || market === 'COMMODITY') return '外盘期货日线免费源不提供分钟线';
 if (market === 'HK' || market === 'US') return '港美股暂无免费分钟线';
+if (s.kind !== 'coin' && aSharePrefix(s.code || '') === 'bj') return '北交所暂无免费分钟线';
 return '';
 }
 function chartPeriodTabs() {
@@ -9381,7 +9387,7 @@ const chartKey = `${(state.stock && state.stock.market) || 'X'}_${(state.stock &
 const isCoin = !!(state.stock && (state.stock.kind === 'coin' || state.stock.market === 'CRYPTO'));
 const isCommodity = !!(state.stock && (state.stock.kind === 'commodity' || state.stock.market === 'COMMODITY'));
 const isEtf = !!(state.stock && (state.stock.kind === 'etf' || isEtfCode(state.stock.code || '')));
-const adjusted = !isCoin && !isEtf && !isCommodity && !/不复权/.test(String(kline.source || ''));
+const adjusted = !isCoin && !isEtf && !isCommodity && !intraday && !/不复权/.test(String(kline.source || ''));
 const hasVolume = pts.some((p) => Number.isFinite(p.volume) && p.volume > 0);
 const candles = renderCandlestick(pts, {
 key: chartKey,

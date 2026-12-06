@@ -474,7 +474,10 @@ const INTRADAY_PERIODS = ['60m', '15m', '5m'];
 const KLINE_PERIOD_LABELS = { day: '日K', week: '周K', month: '月K', '60m': '60分', '15m': '15分', '5m': '5分' };
 const KLINE_PERIOD_META = { day: '日K', week: '周K', month: '月K', '60m': '60 分钟', '15m': '15 分钟', '5m': '5 分钟' };
 const KLINE_WINDOW = { day: 240, week: 260, month: 140, '60m': 180, '15m': 180, '5m': 180 };
-const KLINE_COUNT = { day: 320, week: 260, month: 140, '60m': 240, '15m': 240, '5m': 240 };
+/* 分钟档根数按「每交易日根数」配足可读窗口：60 分 4 根/日、15 分 16 根/日、5 分 48 根/日 */
+const KLINE_COUNT = { day: 320, week: 260, month: 140, '60m': 320, '15m': 320, '5m': 480 };
+/* 腾讯 mkline 的周期写法是 m60/m15/m5（内部周期名），传 60m/15m/5m 会返回 param error */
+const TENCENT_MIN_PERIOD = { '60m': 'm60', '15m': 'm15', '5m': 'm5' };
 /* 东财周期参数：101 日 / 102 周 / 103 月 / 60、15、5 分钟 */
 const EM_KLT = { day: 101, week: 102, month: 103, '60m': 60, '15m': 15, '5m': 5 };
 /* 起始日期：早于所需根数即可，东财按 beg..end 返回区间，取尾部 KLINE_COUNT 根 */
@@ -673,10 +676,16 @@ async function getKline(stock, quote, period = 'day') {
       if (isUS || stock.market === 'HK') {
         throw new Error('港美股分钟线暂不可用，请切换日/周/月');
       }
-      const url = `${API.mKline}?param=${encodeURIComponent(key)},${p},,,${count}`;
+      if (/^bj/i.test(key)) {
+        throw new Error('北交所暂无免费分钟线，请切换日/周/月');
+      }
+      /* 腾讯 mkline：param 为「代码,周期,,根数」四段，周期必须写成 m5/m15/m60；
+         写成 5m/15m/60m 会返回 {"code":-1,"msg":"param error"}，即分钟档全线不可用 */
+      const mp = TENCENT_MIN_PERIOD[p] || 'm5';
+      const url = `${API.mKline}?param=${encodeURIComponent(key)},${mp},,${count}`;
       const data = await fetchJSON(url, { timeout: 15000 });
       const block = data && data.data && (data.data[key] || Object.values(data.data)[0]);
-      const points = parseTencentMinKlines(block && block[p]);
+      const points = parseTencentMinKlines(block && block[mp]);
       if (points.length < 5) throw new Error('分时 K 线数据暂不可用');
       return build(points, '腾讯财经');
     }
