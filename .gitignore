@@ -16,3 +16,6 @@ npm-debug.log*
 # 本地凭据文件（含第三方 API Key 明文，禁止入库）
 .env
 .env.local
+
+# 本地第三方 API Key（构建期混淆注入，绝不入库）
+keys.local.json

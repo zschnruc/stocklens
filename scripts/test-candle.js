@@ -25,6 +25,15 @@ vm.runInThisContext(fs.readFileSync(path.join(src, '01-icons.js'), 'utf8'), { fi
 /* 指标词典：文案与渲染 helper 属纯函数，可离线校验（v2.13） */
 vm.runInThisContext(fs.readFileSync(path.join(src, '05-glossary.js'), 'utf8'), { filename: '05-glossary.js' });
 vm.runInThisContext(fs.readFileSync(path.join(src, '31-render-analysis.js'), 'utf8'), { filename: '31-render-analysis.js' });
+/* 内置凭据层：用测试夹具替换构建期注入的密文，避免测试依赖本机 keys.local.json（v2.14） */
+const demoPlain = 'P2-test-key-123';
+const demoSalt = Buffer.from([7, 19, 33, 47, 61, 75, 89, 103]);
+const demoData = Buffer.from(demoPlain, 'utf8').map((b, i) => b ^ demoSalt[i % demoSalt.length]);
+const demoBlobs = JSON.stringify([{ id: 'demo', s: demoSalt.toString('base64'), d: demoData.toString('base64') }]);
+const embSrc = fs
+  .readFileSync(path.join(src, '06-embedded-keys.js'), 'utf8')
+  .replace("'__SL_EMBEDDED_KEYS__'", () => JSON.stringify(demoBlobs));
+vm.runInThisContext(embSrc, { filename: '06-embedded-keys.js' });
 /* 数据层：emSecid / EM_KLT / parseEmKlines 等纯函数可离线验证（网络函数不在测试中调用） */
 vm.runInThisContext(fs.readFileSync(path.join(src, '10-api.js'), 'utf8'), { filename: '10-api.js' });
 vm.runInThisContext(fs.readFileSync(path.join(src, '22-indicators.js'), 'utf8'), { filename: '22-indicators.js' });
@@ -1073,6 +1082,58 @@ function auditCandlestick(html, expectBars) {
     const api = fs.readFileSync(path.join(src, '10-api.js'), 'utf8');
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     return !/SL_VENDOR_CFG|slVendorValue|vendor-keys/.test(api + html) && !/TERMINAL_PROMPT/.test(html);
+  })());
+  console.log('内置凭据混淆注入（v2.14，离线）');
+  check('XOR+Base64 密文可还原明文', embeddedVendorKey('demo') === demoPlain);
+  check('未知 id 返回空串', embeddedVendorKey('nope') === '');
+  check('损坏密文安全返回空串', decodeKeyBlob({ s: '!!!', d: '???' }) === '' && decodeKeyBlob(null) === '' && decodeKeyBlob({}) === '');
+  check('内置 Key 与来源判定', vendorKeySource('demo') === 'builtin' && vendorKeySource('fh') === 'none');
+  check('本机覆盖优先于内置', (() => {
+    const saved = global.localStorage;
+    const data = new Map();
+    global.localStorage = {
+      getItem: (k) => (data.has(k) ? data.get(k) : null),
+      setItem: (k, v) => { data.set(k, String(v)); },
+      removeItem: (k) => { data.delete(k); },
+      key: (i) => Array.from(data.keys())[i] || null,
+      get length() { return data.size; },
+    };
+    setVendorKey('demo', 'local-override');
+    const ok = getVendorKey('demo') === 'local-override' && vendorKeySource('demo') === 'local';
+    setVendorKey('demo', '');
+    const back = getVendorKey('demo') === demoPlain && vendorKeySource('demo') === 'builtin';
+    if (saved === undefined) delete global.localStorage;
+    else global.localStorage = saved;
+    return ok && back;
+  })());
+  check('产物不含内置凭据占位符', (() => {
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    return !html.includes('__SL_EMBEDDED_KEYS__');
+  })());
+  check('产物不含 keys.local.json 明文', (() => {
+    const keyFile = path.join(root, 'keys.local.json');
+    if (!fs.existsSync(keyFile)) return true; /* 未配置密钥的机器上跳过 */
+    const plain = Object.values(JSON.parse(fs.readFileSync(keyFile, 'utf8'))).filter((v) => typeof v === 'string' && v.trim());
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    return plain.length > 0 && plain.every((v) => !html.includes(v.trim()));
+  })());
+  check('构建注入的密文可被运行时还原（端到端）', (() => {
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const m = html.match(/JSON\.parse\("((?:[^"\\]|\\.)*)"\)/);
+    if (!m) return false;
+    let blobs;
+    try { blobs = JSON.parse(JSON.parse('"' + m[1] + '"')); } catch (e) { return false; }
+    if (!Array.isArray(blobs)) return false;
+    const keyFile = path.join(root, 'keys.local.json');
+    if (!fs.existsSync(keyFile)) return true; /* 无本机密钥的机器上跳过端到端比对 */
+    const plain = JSON.parse(fs.readFileSync(keyFile, 'utf8'));
+    return blobs.every((b) => {
+      if (!b || !b.s || !b.d) return false;
+      const salt = Buffer.from(b.s, 'base64');
+      const data = Buffer.from(b.d, 'base64');
+      const dec = Buffer.from(data.map((x, i) => x ^ salt[i % salt.length])).toString('utf8');
+      return dec === String(plain[b.id] || '').trim();
+    }) && Object.keys(plain).every((id) => blobs.some((b) => b.id === id));
   })());
   check('产物不含 push2 域名请求（v2.9）', (() => {
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');

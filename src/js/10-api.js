@@ -783,14 +783,26 @@ const HK_ADR_SYMBOL = {
   '00005': 'HSBC', // 汇丰控股
 };
 
-/* FR-18.5/18.6 第三方免费层凭据：由用户在本机「设置」中自行填写，仅存浏览器 localStorage，
-   不随源码与单文件产物分发。未配置时港美股研报维度优雅降级（不臆造数据）。
-   注意：浏览器请求 URL 中仍会携带明文 key，不要在这里存放高权限密钥；免费层 key 请到
-   Finnhub / FMP 官网自行申请。更换 key 会清理相关缓存，避免沿用旧凭据的结果。 */
+/* FR-18.5/18.6 第三方免费层凭据：优先用本机「设置」里填的覆盖值，否则用构建期内置的
+   混淆凭据（keys.local.json → build.js 注入，仓库里没有明文）。未配置时港美股研报维度
+   优雅降级（不臆造数据）。
+   注意：混淆不等于加密，单文件产物公开可分发的，内置 Key 只能挡随手 grep 与爬虫扫描；
+   请只内置可随时吊销的免费层 Key，高权限 Key 应走服务端代理。更换 key 会清理相关缓存。 */
 const VENDOR_KEY_STORE = { fh: 'vendor:fh', fmp: 'vendor:fmp' };
-function getVendorKey(id) {
+/* 只读本机 localStorage 里的覆盖值，不回落到内置，供设置面板回填 */
+function getLocalVendorKey(id) {
   const value = store.get(VENDOR_KEY_STORE[id], '');
   return typeof value === 'string' ? value.trim() : '';
+}
+/* 实际生效的 Key：本机填了就用本机，否则用构建期内置的混淆凭据 */
+function getVendorKey(id) {
+  return getLocalVendorKey(id) || (typeof embeddedVendorKey === 'function' ? embeddedVendorKey(id) : '');
+}
+/* 凭据来源，供设置面板与「未配置」提示区分文案 */
+function vendorKeySource(id) {
+  if (getLocalVendorKey(id)) return 'local';
+  const built = typeof embeddedVendorKey === 'function' ? embeddedVendorKey(id) : '';
+  return built ? 'builtin' : 'none';
 }
 function setVendorKey(id, raw) {
   const value = String(raw == null ? '' : raw).trim();

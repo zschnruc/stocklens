@@ -39,7 +39,11 @@ scripts.forEach((m, i) => {
   }
 });
 
-/* 产物一致性：用同一份源码重建（沿用现有构建时间），逐字节比对 */
+/* 产物一致性：用同一份源码重建（沿用现有构建时间），逐字节比对。
+   内置凭据密文段先归一化——没有 keys.local.json 的机器（CI / 其他克隆）重建出的
+   payload 是 []，但不应被判为「源码与产物不一致」；除这段密文外仍逐字节比对。 */
+const KEY_PAYLOAD_RE = /JSON\.parse\("(?:[^"\\]|\\.)*"\)/;
+const normalizeKeys = (s) => s.replace(KEY_PAYLOAD_RE, 'JSON.parse("__SL_KEYS_NORMALIZED__")');
 const builtAt = (html.match(/构建于 ([^<]*)<\/p>/) || [])[1];
 if (!builtAt) {
   problems.push('未找到构建时间标记，无法校验产物一致性');
@@ -50,9 +54,11 @@ if (!builtAt) {
   } catch (err) {
     problems.push(`源码重建失败：${err.message}`);
   }
-  if (expected && expected !== html) {
+  const a = expected ? normalizeKeys(expected) : '';
+  const b = normalizeKeys(html);
+  if (expected && a !== b) {
     let at = 0;
-    while (at < expected.length && expected[at] === html[at]) at++;
+    while (at < a.length && a[at] === b[at]) at++;
     problems.push(`index.html 与 src 源码不一致（首个差异在第 ${at} 个字符），请运行 node scripts/build.js 重建`);
   }
 }
