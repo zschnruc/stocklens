@@ -24,6 +24,8 @@ vm.runInThisContext(fs.readFileSync(path.join(src, '00-utils.js'), 'utf8'), { fi
 vm.runInThisContext(fs.readFileSync(path.join(src, '01-icons.js'), 'utf8'), { filename: '01-icons.js' });
 /* 指标词典：文案与渲染 helper 属纯函数，可离线校验（v2.13） */
 vm.runInThisContext(fs.readFileSync(path.join(src, '05-glossary.js'), 'utf8'), { filename: '05-glossary.js' });
+/* 品种简介层：纯函数可离线校验（DOM 挂载不在测试中调用） */
+vm.runInThisContext(fs.readFileSync(path.join(src, '07-profile.js'), 'utf8'), { filename: '07-profile.js' });
 vm.runInThisContext(fs.readFileSync(path.join(src, '31-render-analysis.js'), 'utf8'), { filename: '31-render-analysis.js' });
 /* 内置凭据层：用测试夹具替换构建期注入的密文，避免测试依赖本机 keys.local.json（v2.14） */
 const demoPlain = 'P2-test-key-123';
@@ -1312,6 +1314,47 @@ function auditCandlestick(html, expectBars) {
     dimCount: 1, availableCount: 1, coverage: 100, missing: [],
     dims: [{ key: 'reports', name: '研报', short: '研报', weight: 26, available: true, score: 70, note: 'n', reasons: ['r'], plain: '一句话', detail: '怎么算', terms: ['rating'] }],
   })));
+
+  /* ---------- 品种简介（v2.16）---------- */
+  const catlProfile = buildProfile(
+    { market: 'A', code: '300750', name: '宁德时代' },
+    {
+      quote: { currency: '人民币' },
+      profile: {
+        companyName: '宁德时代新能源科技股份有限公司',
+        industryName: '储能设备',
+        orgProfile: '宁德时代新能源科技股份有限公司是全球领先的零碳新能源科技公司。',
+        mainBusiness: '从事动力电池、储能电池的研发、生产、销售',
+        businessScope: '锂离子电池、电池管理系统及可充电电池包、风光电储能系统的开发、生产和销售',
+        listingDate: '2018-06-11 00:00:00',
+        website: 'www.catl.com',
+      },
+    }
+  );
+  check('个股简介取 F10 公司简介作为导语', /全球领先的零碳新能源科技公司/.test(catlProfile.intro));
+  check('个股简介展示业务模式与主要产品', /动力电池/.test(catlProfile.model) && /锂离子电池/.test(catlProfile.products));
+  check('个股简介附公司全称与上市日期', catlProfile.facts.some((f) => f.label === '公司全称') && catlProfile.facts.some((f) => /^20\d\d-/.test(f.value)));
+  const noF10 = buildProfile({ market: 'A', code: '600000', name: '浦发银行' }, { profile: { industryName: '银行' } });
+  check('F10 缺字段时保留行业说明与引导', /银行/.test(noF10.intro) && /个股研报/.test(noF10.model));
+  const catlHtml = renderProfileCard(catlProfile);
+  check('简介卡含业务模式与主要产品两块', /id="profileSlot"/.test(catlHtml) && /业务模式 \/ 运作方式/.test(catlHtml) && /主要产品 \/ 服务/.test(catlHtml));
+  const injected = renderProfileCard(buildProfile({ market: 'A', code: 'x', name: '<img src=x onerror=alert(1)>' }));
+  check('简介卡对名称做 HTML 转义', /&lt;img/.test(injected) && !/<img/i.test(injected));
+  const etfProfile = buildProfile({ market: 'A', kind: 'etf', code: '512480', name: '半导体ETF' }, { fundamentals: { theme: '半导体', mapped: { name: '电子' } } });
+  check('ETF 简介按主题说明运作方式与持仓', /开放式基金/.test(etfProfile.intro) && /半导体/.test(etfProfile.products) && /电子/.test(etfProfile.products));
+  const btcProfile = buildProfile({ market: 'CRYPTO', kind: 'coin', code: 'BTC', name: '比特币' }, { meta: { rank: 1 } });
+  check('加密简介含主流币专属资料与市值排名', /工作量证明/.test(btcProfile.intro) && /矿工/.test(btcProfile.model) && btcProfile.facts.some((f) => f.value === '#1'));
+  const altcoin = buildProfile({ market: 'CRYPTO', kind: 'coin', code: 'ZZZ', name: '测试币' }, {});
+  check('未收录币种使用通用说明且不编造用途', /通用说明/.test(altcoin.source) && /项目官方文档为准/.test(altcoin.products));
+  const goldProfile = buildProfile({ market: 'COMMODITY', kind: 'commodity', code: 'gold', name: '黄金' }, {});
+  check('商品简介含业务驱动、主要用途与合约口径', /实际利率/.test(goldProfile.model) && /珠宝首饰/.test(goldProfile.products) && goldProfile.facts.some((f) => /COMEX/.test(f.value)));
+  check('简介文案清洗空白且长文本截断', profileClean('  宁德\n时代  ') === '宁德 时代' && profileClip('很长的经营范围内容'.repeat(30), 20).endsWith('…'));
+  const prevQuery = document.querySelector;
+  const profileAnchor = { pos: '', html: '', insertAdjacentHTML(pos, html) { this.pos = pos; this.html = html; } };
+  document.querySelector = (sel) => (sel === '#stockMeta' ? profileAnchor : null);
+  mountProfile({ market: 'A', code: '600000', name: '测试股份' }, {});
+  document.querySelector = prevQuery;
+  check('简介卡挂载在头部指标之后且不依赖骨架改动', profileAnchor.pos === 'afterend' && /id="profileSlot"/.test(profileAnchor.html));
 
   console.log(failures ? `\n${failures} 项失败` : '\n全部通过');
   process.exit(failures ? 1 : 0);

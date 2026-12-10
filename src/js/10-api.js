@@ -1481,6 +1481,15 @@ async function getOrgProfile(stock, quote) {
       industryName,
       industryRaw: row.EM2016 || row.BELONG_INDUSTRY || '',
       companyName: row.ORG_NAME || row.SECURITY_NAME_ABBR || '',
+      /* 品种简介：同一 F10 请求内附带，零新增网络调用（v2.16） */
+      orgProfile: row.ORG_PROFILE || '',
+      mainBusiness: row.MAIN_BUSINESS || '',
+      businessScope: row.BUSINESS_SCOPE || '',
+      website: row.ORG_WEB || '',
+      foundDate: row.FOUND_DATE || '',
+      listingDate: row.LISTING_DATE || '',
+      employees: row.EMP_NUM || null,
+      board: row.BOARD_NAME_LEVEL || '',
       source: '东方财富 F10',
     };
   });

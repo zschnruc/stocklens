@@ -681,6 +681,7 @@ async function analyzeStock(inputStock, opts = {}) {
     state.quote = quote;
     addRecent(stock);
     renderStockHeader(stock, quote, null);
+    mountProfile(stock, { quote });
     document.title = `${stock.name} ${stock.code} · 研值 StockLens`;
     bindCoreData(token, quote);
   } catch (err) {
@@ -819,6 +820,8 @@ function bindCoreData(token, quote) {
         updateHeaderIndustry(profile);
         setIndustryBadge(profile.industryName);
       }
+      /* F10 到位后把通用简介升级为公司专属简介，失败时保留首屏降级文案 */
+      mountProfile(stock, { quote, profile });
     })
     .catch(() => {
       if (token !== state.token) return;
@@ -925,6 +928,7 @@ async function analyzeEtf(inputStock) {
     state.quote = quote;
     addRecent(stock);
     renderEtfHeader(stock, quote, null);
+    mountProfile(stock, { quote });
     document.title = `${stock.name} ${stock.code} · ETF 研判 · 研值 StockLens`;
     bindEtfData(token, quote, stock);
   } catch (err) {
@@ -976,6 +980,7 @@ function bindEtfData(token, quote, stock) {
       if (token !== state.token) return;
       state.etf.fundamentals = result;
       renderEtfIndustrySection(result, stock);
+      mountProfile(stock, { quote, fundamentals: result });
       if (result.news) {
         state.core.news = result.news;
         state.coreSettled.add('news');
@@ -1039,6 +1044,7 @@ async function analyzeCoin(inputStock, opts = {}) {
     state.quote = quote;
     addRecent(stock);
     renderCryptoHeader(stock, quote, null);
+    mountProfile(stock, { quote });
     document.title = `${quote.name} ${stock.code} · 加密研判 · 研值 StockLens`;
     bindCryptoData(token, stock, quote);
   } catch (err) {
@@ -1056,6 +1062,7 @@ function bindCryptoData(token, stock, quote) {
       if (token !== state.token) return;
       state.crypto.meta = meta;
       renderCryptoHeader(stock, quote, meta);
+      mountProfile(stock, { quote, meta });
       /* 持仓量占市值依赖市值，市值晚到时要重绘合约面板 */
       if (state.crypto.derivatives) renderCryptoDerivatives(stock, state.crypto.derivatives, meta);
       maybeRefreshCryptoScore(token);
@@ -1183,6 +1190,7 @@ async function analyzeCommodity(inputStock, opts = {}) {
     state.quote = quote;
     addRecent(stock);
     renderCommodityHeader(stock, quote);
+    mountProfile(stock, { quote });
     document.title = `${quote.name} · 大宗商品 · 研值 StockLens`;
     bindCommodityData(token, stock);
   } catch (err) {
