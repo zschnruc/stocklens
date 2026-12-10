@@ -183,8 +183,8 @@ function homeHTML() {
     <section class="home-boards" aria-labelledby="boardsTitle">
       <div class="boards-head">
         <div class="section-kicker">市场动向</div>
-        <h2 id="boardsTitle">当下热门 · 资金流向</h2>
-        <p>点击任意一只，进入完整五维研判。榜单随行情刷新，数据来自公开接口。</p>
+        <h2 id="boardsTitle">当下热门 · 涨停板</h2>
+        <p>点击任意一只，进入完整五维研判。涨停池为盘中快照，封板可能开板；数据来自公开接口，不构成投资建议。</p>
       </div>
       <div class="boards-grid">
         <article class="card board-card" id="hotBoardCard">
@@ -214,6 +214,20 @@ function homeHTML() {
             </div>
           </div>
           <div class="board-list" id="inflowBoardBody">${loadingCard('正在获取涨幅榜…', 4)}</div>
+        </article>
+        <article class="card board-card" id="limitBoardCard">
+          <div class="board-card-head">
+            <span class="board-ico star">${ico('star', 'lg')}</span>
+            <div class="board-head-main">
+              <h3>涨停板 TOP 10</h3>
+              <span>沪深 A 股 · 按连板数与封单额</span>
+            </div>
+            <div class="board-update">
+              <span class="board-time" id="limitBoardTime">更新中…</span>
+              <button type="button" class="board-refresh" data-action="board-refresh" data-board="limit" aria-label="手动刷新涨停板" title="手动刷新">${ico('refresh', 'sm')}</button>
+            </div>
+          </div>
+          <div class="board-list" id="limitBoardBody">${loadingCard('正在获取涨停池…', 4)}</div>
         </article>
       </div>
     </section>
@@ -316,16 +330,19 @@ function renderHome() {
 function boardRowHTML(stock, index, metric) {
   const chgCls = pctClass(stock.changePct);
   const metricCls = metric === 'inflow' ? pctClass(stock.changePct) : '';
+  const sealFund = num(stock.sealFund);
   const metricText =
     metric === 'inflow'
       ? fmtPct(stock.changePct)
+      : metric === 'limitup'
+      ? (Number.isFinite(sealFund) ? `封单 ${fmtBig(sealFund / 1e8, '亿')}` : '—')
       : fmtBig(stock.amount != null ? stock.amount / 1e8 : null, '亿');
   return `
     <button type="button" class="board-row" ${stockDataset(stock)}>
       <span class="br-rank ${index < 3 ? 'top' : ''}">${index + 1}</span>
       <span class="br-name">
         <b>${esc(stock.name)}</b>
-        <small>${esc(stock.code)}</small>
+        <small>${esc(stock.codeLabel || stock.code)}</small>
       </span>
       <span class="br-quote">
         <b>${fmtPrice(stock.price)}</b>
@@ -338,6 +355,8 @@ function boardRowHTML(stock, index, metric) {
 function boardEmptyHTML(kind) {
   const text = kind === 'inflow'
     ? '涨幅榜数据暂不可用，稍后刷新重试'
+    : kind === 'limit'
+    ? '非交易日或涨停池接口暂不可用，稍后刷新重试'
     : kind === 'etf'
     ? '行业 ETF 榜单暂不可用，稍后刷新重试'
     : kind === 'crypto'
@@ -352,11 +371,12 @@ function boardEmptyHTML(kind) {
 const BOARD_UI = {
   hot: { body: '#hotBoardBody', time: '#hotBoardTime', label: '成交热门榜' },
   inflow: { body: '#inflowBoardBody', time: '#inflowBoardTime', label: '今日涨幅榜' },
+  limit: { body: '#limitBoardBody', time: '#limitBoardTime', label: '涨停板' },
   etf: { body: '#etfBoardBody', time: '#etfBoardTime', label: '行业 ETF 榜' },
   crypto: { body: '#cryptoBoardBody', time: '#cryptoBoardTime', label: '加密热门榜' },
   commodity: { body: '#commodityBoardBody', time: '#commodityBoardTime', label: '大宗商品行情' },
 };
-const BOARD_LOADING = { hot: false, inflow: false, etf: false, crypto: false, commodity: false };
+const BOARD_LOADING = { hot: false, inflow: false, limit: false, etf: false, crypto: false, commodity: false };
 const BOARD_LAST_OK = {}; /* kind → 最近一次成功更新的毫秒时间戳（用于失败时提示） */
 
 /* 更新时间与刷新按钮的加载/成功/失败态 */
@@ -413,7 +433,31 @@ async function loadRankBoard(kind, force = false) {
 }
 
 function loadHomeBoards(force = false) {
-  return Promise.all([loadRankBoard('hot', force), loadRankBoard('inflow', force)]);
+  return Promise.all([loadRankBoard('hot', force), loadRankBoard('inflow', force), loadLimitUpBoard(force)]);
+}
+
+/* 涨停板：东财涨停池按连板/封单排序，数据日期随结果返回并写入状态行 title */
+async function loadLimitUpBoard(force = false) {
+  const body = $(BOARD_UI.limit.body);
+  if (!body) return;
+  setBoardStatus('limit', 'loading');
+  try {
+    const result = await getLimitUpBoard(HOTLIST_SIZE, force);
+    if (!body.isConnected) return;
+    if (!result || !result.list.length) throw new Error('empty');
+    body.innerHTML = result.list.map((s, i) => boardRowHTML(s, i, 'limitup')).join('');
+    body.dataset.loaded = '1';
+    setBoardStatus('limit', 'ok', Date.now());
+    const timeEl = $(BOARD_UI.limit.time);
+    if (timeEl && result.date) {
+      const d = String(result.date);
+      timeEl.title = `涨停池数据日期 ${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+    }
+  } catch (e) {
+    if (!body.isConnected) return;
+    if (!(force && body.dataset.loaded === '1')) body.innerHTML = boardEmptyHTML('limit');
+    setBoardStatus('limit', 'error');
+  }
 }
 
 /* 手动刷新单张榜单：绕过该榜单缓存，不影响其他榜单 */
@@ -422,6 +466,7 @@ async function refreshHomeBoard(kind) {
   BOARD_LOADING[kind] = true;
   try {
     if (kind === 'hot' || kind === 'inflow') await loadRankBoard(kind, true);
+    else if (kind === 'limit') await loadLimitUpBoard(true);
     else if (kind === 'etf') await loadEtfBoard(true);
     else if (kind === 'crypto') await loadCryptoBoard(true);
     else if (kind === 'commodity') await loadCommodityBoard(true);

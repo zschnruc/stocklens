@@ -284,6 +284,24 @@ function auditCandlestick(html, expectBars) {
   check('榜单剔除 ST 与非法代码', normalizeHotlistRow({ f12: '000001', f14: 'ST某某', f2: '10' }) === null && normalizeHotlistRow({ f12: '', f2: '10' }) === null);
   check('榜单无现价行被过滤条件识别', !Number.isFinite(normalizeHotlistRow({ f12: '600000', f14: '某股' }).price));
 
+  console.log('涨停板（v2.16，离线纯函数）');
+  const baseDay = new Date(2026, 11, 10, 10, 0);
+  check('涨停池日期按本地日历回退', limitUpDateStr(0, baseDay) === '20261210' && limitUpDateStr(2, baseDay) === '20261208' && limitUpDateStr(1, new Date(2026, 11, 1, 10, 0)) === '20261130');
+  const luRow = normalizeLimitUpRow({ c: '000721', n: '西安饮食', p: 8310, zdp: 10.066, amount: 545340368, fund: 234212538, lbc: 4, fbt: 93112, hybk: '酒店餐饮', zttj: { days: 7, ct: 4 } });
+  check('涨停池解析现价涨幅封单与板数', luRow && luRow.price === 8.31 && luRow.changePct === 10.066 && luRow.sealFund === 234212538 && luRow.boards === 4);
+  check('涨停池生成几天几板与跳转键', luRow.pattern === '7天4板' && luRow.codeLabel === '000721 · 7天4板' && luRow.quoteKey === 'sz000721');
+  check('涨停池保留 ST 并过滤非法代码', !!normalizeLimitUpRow({ c: '600123', n: 'ST测试', p: '1000' }) && normalizeLimitUpRow({ c: '', p: '1000' }) === null && normalizeLimitUpRow({ c: '000001', p: '0' }) === null);
+  check('涨停池缺统计字段按 1 天 1 板降级', normalizeLimitUpRow({ c: '300750', n: '宁德时代', p: '20000' }).pattern === '1天1板');
+  const luRanked = rankLimitUpRows([
+    { code: 'a', boards: 1, sealFund: 9e8 },
+    { code: 'b', boards: 3, sealFund: 1e8 },
+    { code: 'c', boards: 3, sealFund: 3e8 },
+    { code: 'd', boards: 2, sealFund: 5e8 },
+    { code: 'e', boards: 4, sealFund: 0 },
+    { code: 'f', boards: 1, sealFund: 1e7 },
+  ], 5);
+  check('涨停榜按连板与封单额排序并截断', luRanked.map((r) => r.code).join(',') === 'e,c,b,d,a' && rankLimitUpRows(null).length === 0);
+
   console.log('ETF 研判（v1.6，离线纯函数）');
   /* 市场前缀：沪市 ETF 段 51/56/58 → sh，深市 15/16 → sz，个股口径不变 */
   check('沪市 ETF 51 段判为 sh', aSharePrefix('510050') === 'sh');
