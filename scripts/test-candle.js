@@ -61,6 +61,11 @@ vm.runInThisContext(fs.readFileSync(path.join(src, '32-render-technical.js'), 'u
 /* 择时工作台渲染层：页面 / 表格 / 事件流为纯字符串渲染，可离线校验（50-main.js 因 init() 副作用不加载） */
 vm.runInThisContext(fs.readFileSync(path.join(src, '38-render-timing-workbench.js'), 'utf8'), { filename: '38-render-timing-workbench.js' });
 
+/* 选股台：条件解析、过滤与日线判定均为纯函数；页面渲染依赖 state 桩（v3.2） */
+global.state = { picker: { query: '', plan: null, result: null, running: false } };
+vm.runInThisContext(fs.readFileSync(path.join(src, '40-picker.js'), 'utf8'), { filename: '40-picker.js' });
+vm.runInThisContext(fs.readFileSync(path.join(src, '41-render-picker.js'), 'utf8'), { filename: '41-render-picker.js' });
+
 const enc = encodeURIComponent;
 let failures = 0;
 
@@ -1544,6 +1549,50 @@ function auditCandlestick(html, expectBars) {
   mountProfile({ market: 'A', code: '600000', name: '测试股份' }, {});
   document.querySelector = prevQuery;
   check('简介卡挂载在头部指标之后且不依赖骨架改动', profileAnchor.pos === 'afterend' && /id="profileSlot"/.test(profileAnchor.html));
+
+  /* 选股台（v3.2）：一句话条件 → 结构化过滤器 */
+  console.log('选股台条件解析与筛选（离线纯函数）');
+  const pq = parsePickerQuery('量比>3, 非北交所, 非ST, 突破10日平台, 涨幅大于3');
+  check('解析出量比与涨幅两个数值条件', pq.filters.some((f) => f.key === 'volumeRatio' && f.op === 'gt' && f.value === 3) && pq.filters.some((f) => f.key === 'changePct' && f.op === 'gt' && f.value === 3));
+  check('解析出非北交所与非 ST 开关', pq.flags.noBse === true && pq.flags.noSt === true);
+  check('解析出突破 10 日平台为创 10 日新高', pq.history.newHighDays === 10);
+  check('示例条件无未识别片段', pq.unknown.length === 0);
+  const pqUnit = parsePickerQuery('成交额>5亿, 流通市值<100亿, 换手率>5, 股价<20, 市盈率<30');
+  check('金额单位换算为元、市值换算为亿', pqUnit.filters.some((f) => f.key === 'amount' && f.value === 5e8) && pqUnit.filters.some((f) => f.key === 'floatCap' && f.op === 'lt' && f.value === 100));
+  check('换手率/股价/市盈率按原值解析', pqUnit.filters.some((f) => f.key === 'turnover' && f.value === 5) && pqUnit.filters.some((f) => f.key === 'price' && f.value === 20) && pqUnit.filters.some((f) => f.key === 'pe' && f.value === 30));
+  check('「流通市值」不会被「市值」截胡', !pqUnit.filters.some((f) => f.key === 'marketCap'));
+  const pqAllow = parsePickerQuery('涨幅>2, 包含ST');
+  check('写「包含 ST」可放开默认剔除', pqAllow.flags.noSt === false && pqAllow.flags.noBse === true);
+  const pqUnknown = parsePickerQuery('涨幅>3, 最近很猛');
+  check('未识别片段原样报出', pqUnknown.unknown.includes('最近很猛'));
+  const plan = buildPickerPlan(pq);
+  check('计划识别需要量比与历史两阶段', plan.needsRatio === true && plan.needsHistory === true);
+  check('排序键取涨幅、早停阈值取涨幅下界', plan.sortKey === 'changePct' && plan.bound === 3);
+  const rowSt = { code: '600519', name: 'ST某某', price: 10, changePct: 5, volumeRatio: 4, turnover: 6, amount: 6e8, floatCap: 50, marketCap: 60, pe: 20 };
+  check('默认剔除 ST', pickerPassBase(rowSt, plan) === false);
+  check('默认剔除北交所', pickerPassBase({ ...rowSt, code: '832000', name: '某北交' }, plan) === false);
+  check('涨幅不足被剔除', pickerPassBase({ ...rowSt, name: '某股', changePct: 1 }, plan) === false);
+  check('量比条件在基础阶段跳过、量比阶段生效', pickerPassBase({ ...rowSt, name: '某股', volumeRatio: null }, plan) === true && pickerPassRatio({ ...rowSt, name: '某股', volumeRatio: 1 }, plan) === false && pickerPassRatio({ ...rowSt, name: '某股', volumeRatio: 4 }, plan) === true);
+  const points = [];
+  for (let i = 0; i < 30; i++) points.push({ date: '2026-01-' + String(i + 1).padStart(2, '0'), open: 10, high: 10 + (i % 3), low: 9, close: 10 });
+  points[points.length - 1] = { date: '2026-02-01', open: 10, high: 12.6, low: 10, close: 12.5 };
+  const hitHigh = pickerHistoryCheck(points, 10, false);
+  check('收盘价创 10 日新高判定为真', hitHigh.ok === true && hitHigh.newHigh === true && hitHigh.prevHigh === 12);
+  points[points.length - 1] = { date: '2026-02-01', open: 10, high: 10.2, low: 9.9, close: 10.1 };
+  const missHigh = pickerHistoryCheck(points, 10, false);
+  check('收盘价未创新高判定为假', missHigh.ok === false && missHigh.newHigh === false);
+  const shortPts = points.slice(0, 5);
+  check('历史不足时明确不通过而不是报错', pickerHistoryCheck(shortPts, 10, false).ok === false && /历史不足/.test(pickerHistoryCheck(shortPts, 10, false).reason));
+  const maUp = [];
+  for (let i = 0; i < 30; i++) maUp.push({ date: 'd' + i, open: 10, high: 11, low: 9, close: 10 + i * 0.2 });
+  check('均线多头：MA5>MA10>MA20 且收盘在 MA5 之上', pickerHistoryCheck(maUp, null, true).maBull === true);
+  const maDown = [];
+  for (let i = 0; i < 30; i++) maDown.push({ date: 'd' + i, open: 10, high: 11, low: 9, close: 20 - i * 0.2 });
+  check('均线空头被判定为假', pickerHistoryCheck(maDown, null, true).maBull === false);
+  const pkRow = pickerRowHTML({ ...rowSt, name: '某股', volumeRatio: 3.456, prevHigh: 12, newHigh: true, maBull: true }, buildPickerPlan(parsePickerQuery('量比>3, 创10日新高')), 0);
+  check('结果行展示量比、换手、成交额与新高标记', /3\.46/.test(pkRow) && /6\.00 亿/.test(pkRow) && /新高/.test(pkRow) && /data-market="A"/.test(pkRow));
+  check('结果行按新标签打开（复用 openStockTab 的 data 属性）', /data-code="600519"/.test(pkRow));
+  check('成交额按亿/万格式化', pickerAmountText(6e8) === '6.00 亿' && pickerAmountText(5e4) === '5.0 万' && pickerAmountText(null) === '—');
 
   /* 列表点击改为新标签页打开（v3.1）：入口不得再把当前页顶掉 */
   console.log('股票点击在新标签页打开（离线源码断言）');

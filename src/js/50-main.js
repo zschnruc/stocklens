@@ -50,6 +50,16 @@ const state = {
     progressPct: 0,
     progressText: '准备中…',
   },
+  picker: {
+    query: PICKER_PRESETS[0].query,
+    plan: null,
+    result: null,
+    running: false,
+    token: 0,
+    progressPct: 0,
+    progressText: '准备中…',
+    error: '',
+  },
   timingWorkbench: {
     pool: [],
     rows: [],
@@ -289,11 +299,13 @@ function syncTopbar(route) {
   const screenerBtn = $('#topScreenerBtn');
   const etfScreenerBtn = $('#topEtfScreenerBtn');
   const timingBtn = $('#topTimingBtn');
+  const pickerBtn = $('#topPickerBtn');
   if (topSearch) topSearch.hidden = route !== 'analysis';
   if (printBtn) printBtn.hidden = route !== 'analysis';
   if (screenerBtn) screenerBtn.classList.toggle('active', route === 'screener');
   if (etfScreenerBtn) etfScreenerBtn.classList.toggle('active', route === 'etf-screener');
   if (timingBtn) timingBtn.classList.toggle('active', route === 'timing');
+  if (pickerBtn) pickerBtn.classList.toggle('active', route === 'picker');
   document.body.dataset.route = route;
 }
 
@@ -349,6 +361,12 @@ function routeFromHash() {
     enterEtfScreener();
     return;
   }
+  if ((location.hash || '').startsWith('#/picker')) {
+    state.pendingStock = null;
+    ++state.token;
+    enterPicker();
+    return;
+  }
   if ((location.hash || '').startsWith('#/screener')) {
     state.pendingStock = null;
     ++state.token; /* 中止可能进行中的个股研判 */
@@ -391,6 +409,115 @@ function goHome() {
   } else {
     location.hash = '';
   }
+}
+
+/* ---------------- 选股台（一句话条件选股）编排 ---------------- */
+function goPicker() {
+  if ((location.hash || '') === '#/picker') enterPicker();
+  else location.hash = '#/picker';
+}
+
+function enterPicker() {
+  ++state.picker.token;
+  state.picker.running = false;
+  state.picker.stopRequested = false;
+  state.picker.error = '';
+  state.picker.progressPct = 0;
+  state.picker.progressText = '准备中…';
+  renderPickerPage();
+}
+
+function syncPickerButtons(running) {
+  const runBtn = $('#pickerRunBtn');
+  const stopBtn = $('#pickerStopBtn');
+  const input = $('#pickerQuery');
+  if (runBtn) {
+    runBtn.disabled = running;
+    const label = runBtn.querySelector('.btn-text');
+    if (label) label.textContent = running ? '筛选中…' : '开始选股';
+  }
+  if (stopBtn) stopBtn.hidden = !running;
+  if (input) input.disabled = running;
+}
+
+async function runPickerFlow() {
+  const pk = state.picker;
+  const input = $('#pickerQuery');
+  const text = input ? input.value : pk.query;
+  const plan = buildPickerPlan(parsePickerQuery(text));
+  pk.query = text;
+  pk.plan = plan;
+  if (plan.empty) {
+    toast('先写一个条件，比如「量比>3, 涨幅>3」', 'info');
+    return;
+  }
+  if (!plan.filters.length && !plan.needsHistory) {
+    toast('没识别到可执行条件，试试「量比>3」或「涨幅>3」', 'error');
+    return;
+  }
+  const token = ++pk.token;
+  pk.running = true;
+  pk.stopRequested = false;
+  pk.result = null;
+  pk.error = '';
+  pk.progressPct = 0;
+  pk.progressText = '正在扫描全市场…';
+  refreshPickerParsed();
+  syncPickerButtons(true);
+  refreshPickerResult();
+  try {
+    const result = await runPicker(plan, {
+      onProgress: (info) => {
+        if (token === pk.token) updatePickerProgress(info);
+      },
+      shouldStop: () => pk.stopRequested || token !== pk.token,
+    });
+    if (token !== pk.token) return;
+    pk.result = result;
+  } catch (err) {
+    if (token !== pk.token) return;
+    pk.error = (err && err.message) || '筛选失败，请稍后重试';
+  } finally {
+    if (token === pk.token) {
+      pk.running = false;
+      syncPickerButtons(false);
+      const wrap = $('#pickerProgress');
+      if (wrap) wrap.hidden = true;
+      refreshPickerResult();
+    }
+  }
+}
+
+function startPicker() {
+  if (state.picker.running) return;
+  runPickerFlow();
+}
+
+function stopPicker() {
+  const pk = state.picker;
+  if (!pk.running) return;
+  /* 只置停止标记，让管线把已筛出的部分结果带回来，而不是整批丢弃 */
+  pk.stopRequested = true;
+  const stopBtn = $('#pickerStopBtn');
+  if (stopBtn) stopBtn.hidden = true;
+  toast('正在停止，已筛出的结果会保留', 'info');
+}
+
+/* 输入即回显：让用户随时看到「机器理解成了什么条件」 */
+function updatePickerQuery(value) {
+  const pk = state.picker;
+  pk.query = value;
+  pk.plan = buildPickerPlan(parsePickerQuery(value));
+  refreshPickerParsed();
+}
+
+function applyPickerPreset(index) {
+  const preset = PICKER_PRESETS[index];
+  if (!preset) return;
+  const input = $('#pickerQuery');
+  if (input) input.value = preset.query;
+  updatePickerQuery(preset.query);
+  startPicker();
 }
 
 /* ---------------- 高分榜（反向选股）编排 ---------------- */
@@ -1873,6 +2000,32 @@ function handleClick(e) {
       stopTimingWorkbench();
       return;
     }
+    if (action === 'picker') {
+      e.preventDefault();
+      goPicker();
+      return;
+    }
+    if (action === 'picker-run') {
+      e.preventDefault();
+      startPicker();
+      return;
+    }
+    if (action === 'picker-stop') {
+      e.preventDefault();
+      stopPicker();
+      return;
+    }
+    if (action === 'picker-chip') {
+      e.preventDefault();
+      applyPickerPreset(Number(actionEl.dataset.chip));
+      return;
+    }
+    if (action === 'picker-open') {
+      e.preventDefault();
+      const rowEl = actionEl.closest('[data-market][data-code]');
+      if (rowEl) openStockTab(stockFromDataset(rowEl.dataset), e);
+      return;
+    }
     if (action === 'screener') {
       e.preventDefault();
       goScreener();
@@ -1963,6 +2116,7 @@ function initEvents() {
     if (e.target && e.target.matches('[data-filter-target]')) updateFilter(e.target);
     if (e.target && e.target.id === 'screenerThreshold') updateScreenerThreshold(e.target.value);
     if (e.target && e.target.id === 'etfScreenerThreshold') updateEtfScreenerThreshold(e.target.value);
+    if (e.target && e.target.id === 'pickerQuery') updatePickerQuery(e.target.value);
   });
   document.addEventListener('change', (e) => {
     if (e.target && e.target.id === 'screenerSize') {
@@ -1983,6 +2137,10 @@ function initEvents() {
       return;
     }
     if (e.target && e.target.id === 'stockSearch') handleSearchKeydown(e);
+    if (e.target && e.target.id === 'pickerQuery' && e.key === 'Enter') {
+      e.preventDefault();
+      startPicker();
+    }
   });
   document.addEventListener('submit', (e) => {
     if (e.target && e.target.id === 'searchForm') {
@@ -2004,6 +2162,10 @@ function init() {
   initEvents();
   if ((location.hash || '').startsWith('#/timing')) {
     enterTimingWorkbench();
+    return;
+  }
+  if ((location.hash || '').startsWith('#/picker')) {
+    enterPicker();
     return;
   }
   if ((location.hash || '').startsWith('#/etf-screener')) {
