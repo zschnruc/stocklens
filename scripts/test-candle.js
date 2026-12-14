@@ -294,19 +294,43 @@ function auditCandlestick(html, expectBars) {
   check('东财行情时间戳格式化为本地日期时间', /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(emQuote.time) && !emQuote.time.includes('T'));
   check('东财行情缺现价时抛错', (() => { try { parseEmQuote('sz300750', {}); return false; } catch (e) { return true; } })());
   check('榜单排序口径映射成交额与涨幅', EM_RANK_FID.amount === 'f6' && EM_RANK_FID.changepercent === 'f3' && /MK0021/.test(EM_RANK_FS.etf));
-  /* mock：东财成功时不触达新浪；东财失败时降级新浪并标注来源 */
+  check('新浪榜单剔除北交所与 ST、保留沪深主板创业板科创板', (() => {
+    const ok = ['600519', '000001', '300750', '688311', '301287', '002304'].every((c) => isAshareTradable({ code: c, name: 'X' }));
+    const bad = ['920222', '430047', '830799', '870204', '880001', '60051'].some((c) => isAshareTradable({ code: c, name: 'X' }));
+    return ok && !bad && !isAshareTradable({ code: '600519', name: 'ST茅台' }) && !isAshareTradable({ code: '300750', name: '*ST宁德' }) && !isAshareTradable(null);
+  })());
+  /* 新浪请求必须破缓存：CDN 命中时响应不带 CORS 头，浏览器会直接拦截。
+     只能用 query 参数破缓存——设置 Cache-Control 等非简单头会触发 OPTIONS 预检，新浪不支持。 */
+  await (async () => {
+    const realFetch = global.fetch;
+    let seenUrl = '', seenHeaders = null;
+    global.fetch = async (url, opts) => {
+      seenUrl = String(url);
+      seenHeaders = (opts && opts.headers) || null;
+      const body = JSON.stringify([{ code: '600519', name: 'AAA', trade: '1688', changepercent: '1.2', amount: '5e9' }]);
+      return { ok: true, status: 200, arrayBuffer: async () => Buffer.from(body, 'utf8') };
+    };
+    try {
+      const rows = await fetchSinaRank('hs_a', 'changepercent', 10);
+      check('新浪榜单请求带破缓存参数并按 4 倍取数', /_t=\d+/.test(seenUrl) && /num=40/.test(seenUrl) && rows.length === 1);
+      check('新浪请求不设非简单头（避免触发 CORS 预检）', !seenHeaders || !('Cache-Control' in seenHeaders));
+    } finally {
+      global.fetch = realFetch;
+    }
+  })();
+  /* mock：新浪成功时不触达东财；新浪失败时降级东财并标注来源 */
   const realFetchJSON = global.fetchJSON;
   const realFetchSina = global.fetchSinaRank;
   try {
-    global.fetchJSON = async () => ({ data: { diff: [{ f12: '600519', f14: '贵州茅台', f2: '1688', f3: '1.2', f6: '5e9' }] } });
-    let sinaCalled = 0;
-    global.fetchSinaRank = async () => { sinaCalled++; return []; };
-    const ok = await fetchBoardRows('a', 'hs_a', 'amount', 10);
-    check('榜单东财成功时优先返回东财且不调用新浪', ok.source === '东方财富' && ok.rows.length === 1 && sinaCalled === 0);
-    global.fetchJSON = async () => { throw new Error('em down'); };
+    let emCalled = 0;
+    global.fetchJSON = async () => { emCalled++; return { data: { diff: [{ f12: '600519', f14: '贵州茅台', f2: '1688', f3: '1.2', f6: '5e9' }] } }; };
     global.fetchSinaRank = async () => [{ code: '000001', name: '平安银行', trade: '12.3', changepercent: '0.5', amount: '1e9' }];
+    const ok = await fetchBoardRows('a', 'hs_a', 'amount', 10);
+    check('榜单新浪成功时优先返回新浪且不调用东财', ok.source === '新浪财经' && ok.rows[0].f12 === '000001' && ok.rows[0].f2 === '12.3' && emCalled === 0);
+    global.fetchSinaRank = async () => { throw new Error('sina down'); };
+    global.fetchJSON = async () => ({ data: { diff: [{ f12: '600519', f14: '贵州茅台', f2: '1688', f3: '1.2', f6: '5e9' }] } });
     const fb = await fetchBoardRows('a', 'hs_a', 'amount', 10);
-    check('榜单东财失败时降级新浪并对齐字段', fb.source === '新浪财经' && /em down/.test(fb.failed) && fb.rows[0].f12 === '000001' && fb.rows[0].f2 === '12.3');
+    check('榜单新浪失败时降级东财', fb.source === '东方财富' && /sina down/.test(fb.failed) && fb.rows[0].f12 === '600519');
   } finally {
     global.fetchJSON = realFetchJSON;
     global.fetchSinaRank = realFetchSina;

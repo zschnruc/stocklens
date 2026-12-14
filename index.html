@@ -1984,7 +1984,7 @@ font-size:11px;line-height:1.7;color:var(--faint);
     </div>
     <div class="footer-meta">
       <p>数据来源：腾讯财经 · 东方财富 · 新浪财经 · Binance · Gate · alternative.me · DefiLlama 公开接口，来源以各页面标签为准</p>
-      <p>研值 StockLens v3.0.0 · 构建于 2026/12/14 17:16:22</p>
+      <p>研值 StockLens v3.0.1 · 构建于 2026/12/14 17:29:28</p>
       <p>本工具仅供研究学习，评分不构成投资建议。市场有风险，投资需谨慎。</p>
     </div>
   </div>
@@ -3082,7 +3082,10 @@ document.head.appendChild(script);
 }
 const SINA_RANK = 'https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData';
 async function fetchSinaRank(node, sort, size) {
-const params = new URLSearchParams({ page: '1', num: String(size), sort, asc: '0', node });
+const want = Math.max(1, Math.round(Number(size) || 10));
+const num = node === 'hs_a' ? Math.min(want * 4, 100) : want;
+const params = new URLSearchParams({ page: '1', num: String(num), sort, asc: '0', node });
+params.set('_t', `${Date.now()}${Math.random().toString(36).slice(2, 8)}`);
 const ctrl = new AbortController();
 const timer = setTimeout(() => ctrl.abort(), 15000);
 try {
@@ -3101,10 +3104,20 @@ text = new TextDecoder('utf-8').decode(buf);
 }
 const rows = JSON.parse(text);
 if (!Array.isArray(rows) || !rows.length) throw new Error('榜单数据为空');
-return rows;
+const usable = node === 'hs_a' ? rows.filter(isAshareTradable) : rows;
+if (!usable.length) throw new Error('榜单数据为空');
+return usable.slice(0, want);
 } finally {
 clearTimeout(timer);
 }
+}
+function isAshareTradable(row) {
+const code = String((row && row.code) || '');
+const name = String((row && row.name) || '');
+if (!/^\d{6}$/.test(code)) return false;
+if (/^(92|43|83|87|88)/.test(code)) return false;
+if (/ST/i.test(name)) return false;
+return true;
 }
 function sinaRankToEm(r) {
 return {
@@ -3158,13 +3171,13 @@ return entry.source;
 }
 async function fetchBoardRows(scope, sinaNode, sort, size) {
 try {
-const rows = await fetchEmRank(scope, sort, size);
-rememberBoardSource(scope, '东方财富', sort);
-return { rows, source: '东方财富', failed: null };
-} catch (emErr) {
 const rows = await fetchSinaRank(sinaNode, sort, size);
 rememberBoardSource(scope, '新浪财经', sort);
-return { rows: rows.map(sinaRankToEm), source: '新浪财经', failed: String(emErr && emErr.message || emErr) };
+return { rows: rows.map(sinaRankToEm), source: '新浪财经', failed: null };
+} catch (sinaErr) {
+const rows = await fetchEmRank(scope, sort, size);
+rememberBoardSource(scope, '东方财富', sort);
+return { rows, source: '东方财富', failed: String(sinaErr && sinaErr.message || sinaErr) };
 }
 }
 function jsonp(url, options = {}) {
@@ -9296,11 +9309,11 @@ tags: ['前复权 K 线', '技术指标', '新闻情绪'],
 },
 ];
 const BOARD_SOURCE_META = {
-hot: { label: '榜单来源', scope: 'a', sort: 'amount', chain: ['东方财富', '新浪财经'] },
-inflow: { label: '榜单来源', scope: 'a', sort: 'changepercent', chain: ['东方财富', '新浪财经'] },
+hot: { label: '榜单来源', scope: 'a', sort: 'amount', chain: ['新浪财经', '东方财富'] },
+inflow: { label: '榜单来源', scope: 'a', sort: 'changepercent', chain: ['新浪财经', '东方财富'] },
 limit: { label: '榜单来源', scope: 'limit', sort: 'pool', chain: ['东方财富涨停池', '同花顺涨停池'] },
 popularity: { label: '榜单来源', scope: 'popularity', sort: 'rank', chain: ['同花顺热榜', '东方财富股吧人气榜'] },
-etf: { label: '榜单来源', scope: 'etf', sort: 'amount', chain: ['东方财富', '新浪财经'] },
+etf: { label: '榜单来源', scope: 'etf', sort: 'amount', chain: ['新浪财经', '东方财富'] },
 crypto: { label: '行情来源', fixed: 'Binance', chain: [] },
 commodity: { label: '行情来源', fixed: '腾讯财经', chain: [] },
 };
@@ -9329,10 +9342,10 @@ const HOME_SOURCE_GROUPS = [
 ['商品行情', '腾讯财经', '腾讯财经外盘期货报价'],
 ] },
 { title: '榜单与热点', items: [
-['成交 / 涨幅榜', '东方财富', '东方财富 → 新浪财经'],
+['成交 / 涨幅榜', '新浪财经', '新浪财经 → 东方财富'],
 ['人气榜', '同花顺热榜', '同花顺小时热榜 → 东方财富股吧人气榜'],
 ['涨停板', '东方财富涨停池', '东方财富涨停池 → 同花顺涨停池；非交易日向前回退最多 7 天'],
-['行业 ETF 榜', '东方财富', '东方财富 → 新浪财经'],
+['行业 ETF 榜', '新浪财经', '新浪财经 → 东方财富'],
 ['加密成交额榜', 'Binance', '24h 成交额排名，排除稳定币与杠杆币'],
 ] },
 { title: '研判数据', items: [

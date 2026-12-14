@@ -170,7 +170,7 @@ function normalizeEtfRow(r) {
   };
 }
 
-/* ETF 榜（场内基金），按成交额排序：东财 clist 主源 → 新浪 etf_hq_fund 备援（v2.16）。
+/* ETF 榜（场内基金），按成交额排序：新浪 etf_hq_fund 主源 → 东财 clist 备援（v3.0.1 对调）。
    两源均对齐为东财 f 字段后复用 normalizeEtfRow。
    scope 用于区分首页热门榜与高分榜候选池，避免不同 size 共用缓存键。 */
 function getEtfBoard(size = ETF_BOARD_SIZE, scope = 'board', force = false) {

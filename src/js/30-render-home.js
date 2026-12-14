@@ -56,11 +56,11 @@ const FEATURES = [
 /* 首页数据源标注：source 为实际使用来源，chain 为降级顺序。
    榜单来源从数据层记录中读取，避免降级后仍显示主源造成误导。 */
 const BOARD_SOURCE_META = {
-  hot: { label: '榜单来源', scope: 'a', sort: 'amount', chain: ['东方财富', '新浪财经'] },
-  inflow: { label: '榜单来源', scope: 'a', sort: 'changepercent', chain: ['东方财富', '新浪财经'] },
+  hot: { label: '榜单来源', scope: 'a', sort: 'amount', chain: ['新浪财经', '东方财富'] },
+  inflow: { label: '榜单来源', scope: 'a', sort: 'changepercent', chain: ['新浪财经', '东方财富'] },
   limit: { label: '榜单来源', scope: 'limit', sort: 'pool', chain: ['东方财富涨停池', '同花顺涨停池'] },
   popularity: { label: '榜单来源', scope: 'popularity', sort: 'rank', chain: ['同花顺热榜', '东方财富股吧人气榜'] },
-  etf: { label: '榜单来源', scope: 'etf', sort: 'amount', chain: ['东方财富', '新浪财经'] },
+  etf: { label: '榜单来源', scope: 'etf', sort: 'amount', chain: ['新浪财经', '东方财富'] },
   crypto: { label: '行情来源', fixed: 'Binance', chain: [] },
   commodity: { label: '行情来源', fixed: '腾讯财经', chain: [] },
 };
@@ -91,10 +91,10 @@ const HOME_SOURCE_GROUPS = [
     ['商品行情', '腾讯财经', '腾讯财经外盘期货报价'],
   ] },
   { title: '榜单与热点', items: [
-    ['成交 / 涨幅榜', '东方财富', '东方财富 → 新浪财经'],
+    ['成交 / 涨幅榜', '新浪财经', '新浪财经 → 东方财富'],
     ['人气榜', '同花顺热榜', '同花顺小时热榜 → 东方财富股吧人气榜'],
     ['涨停板', '东方财富涨停池', '东方财富涨停池 → 同花顺涨停池；非交易日向前回退最多 7 天'],
-    ['行业 ETF 榜', '东方财富', '东方财富 → 新浪财经'],
+    ['行业 ETF 榜', '新浪财经', '新浪财经 → 东方财富'],
     ['加密成交额榜', 'Binance', '24h 成交额排名，排除稳定币与杠杆币'],
   ] },
   { title: '研判数据', items: [

@@ -94,10 +94,20 @@ function fetchScriptVar(url, varName, timeout = 12000) {
 }
 
 /* 新浪排行榜（沪深 A 股 / ETF）替代已不可用的 push2 clist；返回纯 JSON。
-   字段与东财 push2 对齐后再交给既有 normalize 函数，避免改动下游结构。 */
+   字段与东财 push2 对齐后再交给既有 normalize 函数，避免改动下游结构。
+
+   CORS 注意：该接口是否回 Access-Control-Allow-Origin 取决于 CDN 是否命中缓存，
+   命中缓存边缘节点时该响应头会缺失，浏览器直接拦截。实测同一地址连续 10 次仅 2 次带
+   该头，而每次换一个随机 query 参数（_t）后 20/20 全部带 —— 所以必须破缓存。
+   破缓存只能用 query 参数：Cache-Control 属于 CORS 非简单头，显式设置会触发 OPTIONS
+   预检，而新浪不支持预检，浏览器会直接判失败（Node 侧不做 CORS 检查，测不出来）。
+   A 股口径需剔除北交所与 ST，故按 4 倍取数（上限 100）再截断到 size。 */
 const SINA_RANK = 'https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData';
 async function fetchSinaRank(node, sort, size) {
-  const params = new URLSearchParams({ page: '1', num: String(size), sort, asc: '0', node });
+  const want = Math.max(1, Math.round(Number(size) || 10));
+  const num = node === 'hs_a' ? Math.min(want * 4, 100) : want;
+  const params = new URLSearchParams({ page: '1', num: String(num), sort, asc: '0', node });
+  params.set('_t', `${Date.now()}${Math.random().toString(36).slice(2, 8)}`);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 15000);
   try {
@@ -117,10 +127,24 @@ async function fetchSinaRank(node, sort, size) {
     }
     const rows = JSON.parse(text);
     if (!Array.isArray(rows) || !rows.length) throw new Error('榜单数据为空');
-    return rows;
+    const usable = node === 'hs_a' ? rows.filter(isAshareTradable) : rows;
+    if (!usable.length) throw new Error('榜单数据为空');
+    return usable.slice(0, want);
   } finally {
     clearTimeout(timer);
   }
+}
+
+/* 纯函数：新浪榜单行是否属于沪深主板 / 创业板 / 科创板，且非 ST。
+   北交所（920 / 43 / 83 / 87 / 88 开头）不在首页 A 股榜单口径内，与东财 fs 参数一致；
+   ST / *ST 涨跌停规则不同，不属于常规选股范围。 */
+function isAshareTradable(row) {
+  const code = String((row && row.code) || '');
+  const name = String((row && row.name) || '');
+  if (!/^\d{6}$/.test(code)) return false;
+  if (/^(92|43|83|87|88)/.test(code)) return false;
+  if (/ST/i.test(name)) return false;
+  return true;
 }
 function sinaRankToEm(r) {
   return {
@@ -135,9 +159,11 @@ function sinaRankToEm(r) {
   };
 }
 
-/* ---------------- 榜单多源：东财 clist 主源，新浪排行榜备援 ----------------
-   v2.16 起 A 股榜单优先走东财 clist（CORS *、字段与 sinaRankToEm 对齐且更稳定），
-   东财异常时自动降级新浪。两类榜单 schema 统一为东财 f 字段，下游 normalize 不变。
+/* ---------------- 榜单多源：新浪排行榜主源，东财 clist 备援（v3.0.1 对调） ----------------
+   2026-12 起东财 push2 在部分网络被 TCP 层整体阻断（同 IP 段的 82.push2 / push2delay 一并不可达，
+   而 push2ex / datacenter / quote 等子域正常），导致成交榜、涨幅榜与 ETF 榜同时空白。
+   新浪在破缓存后 CORS 稳定（实测 20/20），故将新浪提为主源、东财降为备援。
+   两类榜单仍统一对齐为东财 f 字段，下游 normalize 不变。
    scope='a' 沪深 A 股；scope='etf' 场内基金（东财板块 MK0021~24）。 */
 const EM_CLIST = 'https://push2.eastmoney.com/api/qt/clist/get';
 const EM_RANK_FS = {
@@ -162,7 +188,7 @@ async function fetchEmRank(scope, sort, size) {
   return diff;
 }
 
-/* 榜单统一拉取：东财优先 → 新浪备援。返回原始 f 字段行数组，附带 source 供 UI 标注。
+/* 榜单统一拉取：新浪优先 → 东财备援。返回原始 f 字段行数组，附带 source 供 UI 标注。
    最近一次成功来源同时写入本机会话缓存：来自磁盘缓存的榜单也能如实标注来源。 */
 const BOARD_SOURCE_TTL = 10 * 60 * 1000;
 const BOARD_SOURCE_KEYS = { a: 'board:source:a', etf: 'board:source:etf', popularity: 'board:source:popularity', limit: 'board:source:limit' };
@@ -184,13 +210,13 @@ function recallBoardSource(scope, sort) {
 }
 async function fetchBoardRows(scope, sinaNode, sort, size) {
   try {
-    const rows = await fetchEmRank(scope, sort, size);
-    rememberBoardSource(scope, '东方财富', sort);
-    return { rows, source: '东方财富', failed: null };
-  } catch (emErr) {
     const rows = await fetchSinaRank(sinaNode, sort, size);
     rememberBoardSource(scope, '新浪财经', sort);
-    return { rows: rows.map(sinaRankToEm), source: '新浪财经', failed: String(emErr && emErr.message || emErr) };
+    return { rows: rows.map(sinaRankToEm), source: '新浪财经', failed: null };
+  } catch (sinaErr) {
+    const rows = await fetchEmRank(scope, sort, size);
+    rememberBoardSource(scope, '东方财富', sort);
+    return { rows, source: '东方财富', failed: String(sinaErr && sinaErr.message || sinaErr) };
   }
 }
 
