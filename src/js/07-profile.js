@@ -178,11 +178,11 @@ function buildProfile(stock, ctx = {}) {
         model: info.model,
         products: info.products,
         facts: [
-          Number.isFinite(rank) && rank > 0 ? profileFact('市值排名', '#' + rank) : null,
+          Number.isFinite(rank) && rank > 0 ? profileFact('成交额排名', '#' + rank) : null,
           profileFact('所属生态', chain),
           profileFact('计价与时段', 'USD · 7×24 小时'),
         ].filter(Boolean),
-        source: '内置币种资料 + CoinLore 元数据',
+        source: '内置币种资料 + Binance 成交数据',
         note: '加密资产波动大，境内虚拟货币相关业务活动属于非法金融活动。',
       };
     }
@@ -195,8 +195,8 @@ function buildProfile(stock, ctx = {}) {
           ? `属于 ${chain} 生态资产，链上转账与智能合约活动决定其使用场景；供应机制、社区共识与市场情绪共同影响价格。`
           : '供应机制、社区共识与市场情绪共同影响价格；本工具未提供该币种的链上基本面数据。',
       products: '通常用于生态内支付、手续费、质押或治理，具体用途以项目官方文档为准。',
-      facts: [Number.isFinite(rank) && rank > 0 ? profileFact('市值排名', '#' + rank) : null].filter(Boolean),
-      source: '通用说明 + CoinLore 元数据',
+      facts: [Number.isFinite(rank) && rank > 0 ? profileFact('成交额排名', '#' + rank) : null].filter(Boolean),
+      source: '通用说明 + Binance 成交数据',
       note: '该币种未收录专属资料，以上为通用描述，不构成项目背书。',
     };
   }

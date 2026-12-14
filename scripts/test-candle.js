@@ -52,6 +52,8 @@ vm.runInThisContext(fs.readFileSync(path.join(src, '26-etf.js'), 'utf8'), { file
 vm.runInThisContext(fs.readFileSync(path.join(src, '27-crypto.js'), 'utf8'), { filename: '27-crypto.js' });
 /* 大宗商品：品种映射、别名、行情解析与商品 K 线周期可离线验证（网络函数不在测试中调用） */
 vm.runInThisContext(fs.readFileSync(path.join(src, '28-commodity.js'), 'utf8'), { filename: '28-commodity.js' });
+/* 首页渲染层：数据源标注为纯字符串函数，可离线校验；榜单请求不在测试中触发 */
+vm.runInThisContext(fs.readFileSync(path.join(src, '30-render-home.js'), 'utf8'), { filename: '30-render-home.js' });
 /* 择时信号层：事件检测、阶段判定、多周期共振与覆盖度折算均为纯函数（零请求/零 DOM） */
 vm.runInThisContext(fs.readFileSync(path.join(src, '29-timing.js'), 'utf8'), { filename: '29-timing.js' });
 /* 技术研判渲染层：择时状态卡为纯字符串渲染，可离线校验 HTML 结构 */
@@ -284,6 +286,42 @@ function auditCandlestick(html, expectBars) {
   check('榜单剔除 ST 与非法代码', normalizeHotlistRow({ f12: '000001', f14: 'ST某某', f2: '10' }) === null && normalizeHotlistRow({ f12: '', f2: '10' }) === null);
   check('榜单无现价行被过滤条件识别', !Number.isFinite(normalizeHotlistRow({ f12: '600000', f14: '某股' }).price));
 
+  console.log('数据源多源降级（v2.16，离线纯函数与 mock）');
+  check('东财 secid：沪深 A 股市场号正确', emKeyToSecids('sh600519')[0] === '1.600519' && emKeyToSecids('sz300750')[0] === '0.300750' && emKeyToSecids('sz159915')[0] === '0.159915');
+  check('东财 secid：港股 116 前缀与美股三候选', emKeyToSecids('hk00700')[0] === '116.00700' && emKeyToSecids('usAAPL').length === 3 && emKeyToSecids('usAAPL')[0] === '105.AAPL');
+  const emQuote = parseEmQuote('sz300750', { f43: 20782, f44: 21055, f45: 20576, f46: 20699, f47: 366643, f48: 7560979484, f57: '300750', f58: '宁德时代', f60: 20634, f86: 1797231600, f116: 961635029744, f117: 885441442189, f162: 1118, f167: 249, f168: 85, f169: 148, f170: 72 });
+  check('东财行情解析价格涨跌与成交额', emQuote && emQuote.price === 207.82 && emQuote.changePct === 0.72 && emQuote.amount === 7560979484 && emQuote.source === '东方财富' && emQuote.rawCode === '300750');
+  check('东财行情时间戳格式化为本地日期时间', /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(emQuote.time) && !emQuote.time.includes('T'));
+  check('东财行情缺现价时抛错', (() => { try { parseEmQuote('sz300750', {}); return false; } catch (e) { return true; } })());
+  check('榜单排序口径映射成交额与涨幅', EM_RANK_FID.amount === 'f6' && EM_RANK_FID.changepercent === 'f3' && /MK0021/.test(EM_RANK_FS.etf));
+  /* mock：东财成功时不触达新浪；东财失败时降级新浪并标注来源 */
+  const realFetchJSON = global.fetchJSON;
+  const realFetchSina = global.fetchSinaRank;
+  try {
+    global.fetchJSON = async () => ({ data: { diff: [{ f12: '600519', f14: '贵州茅台', f2: '1688', f3: '1.2', f6: '5e9' }] } });
+    let sinaCalled = 0;
+    global.fetchSinaRank = async () => { sinaCalled++; return []; };
+    const ok = await fetchBoardRows('a', 'hs_a', 'amount', 10);
+    check('榜单东财成功时优先返回东财且不调用新浪', ok.source === '东方财富' && ok.rows.length === 1 && sinaCalled === 0);
+    global.fetchJSON = async () => { throw new Error('em down'); };
+    global.fetchSinaRank = async () => [{ code: '000001', name: '平安银行', trade: '12.3', changepercent: '0.5', amount: '1e9' }];
+    const fb = await fetchBoardRows('a', 'hs_a', 'amount', 10);
+    check('榜单东财失败时降级新浪并对齐字段', fb.source === '新浪财经' && /em down/.test(fb.failed) && fb.rows[0].f12 === '000001' && fb.rows[0].f2 === '12.3');
+  } finally {
+    global.fetchJSON = realFetchJSON;
+    global.fetchSinaRank = realFetchSina;
+  }
+
+  console.log('数据源标注（v2.16，离线纯函数）');
+  const srcBadge = sourceBadgeHTML('行情', '新浪财经', ['腾讯财经', '东方财富', '新浪财经']);
+  check('来源标签同时展示实际来源与降级链', /行情：/.test(srcBadge) && /新浪财经/.test(srcBadge) && /备选 腾讯财经 → 东方财富 → 新浪财经/.test(srcBadge) && /title="数据来源：新浪财经｜取数优先级：腾讯财经 → 东方财富 → 新浪财经"/.test(srcBadge));
+  check('来源标签对输入做 HTML 转义', !/<script/i.test(sourceBadgeHTML('行情', '<script>alert(1)</script>')) && /&lt;script&gt;/i.test(sourceBadgeHTML('行情', '<script>alert(1)</script>')));
+  check('榜单来源标签按固定/降级来源生成', /东方财富涨停池/.test(boardSourceHTML('limit')) && /Binance/.test(boardSourceHTML('crypto')) && /腾讯财经/.test(boardSourceHTML('commodity')));
+  const sourceDir = homeSourceDirectoryHTML();
+  check('首页数据源面板覆盖各业务模块', /每个数字来自哪里/.test(sourceDir) && ['腾讯财经', '东方财富', '新浪财经', 'Binance', 'Gate', 'alternative.me', 'DefiLlama', '本地计算'].every((s) => sourceDir.includes(s)));
+  const homeSource = fs.readFileSync(path.join(src, '30-render-home.js'), 'utf8');
+  check('首页热词行标注实际行情源', /hot-source/.test(homeSource) && /sourceBadgeHTML\('行情', '腾讯财经'/.test(homeSource) && /sourceBadgeHTML\('行情', 'Binance'/.test(homeSource));
+
   console.log('涨停板（v2.16，离线纯函数）');
   const baseDay = new Date(2026, 11, 10, 10, 0);
   check('涨停池日期按本地日历回退', limitUpDateStr(0, baseDay) === '20261210' && limitUpDateStr(2, baseDay) === '20261208' && limitUpDateStr(1, new Date(2026, 11, 1, 10, 0)) === '20261130');
@@ -402,13 +440,21 @@ function auditCandlestick(html, expectBars) {
   check('别名解析：普通美股不误判', cryptoResolveQuery('AAPL') === null);
   const boardRows = cryptoBoardRows(
     [
-      { symbol: 'USDT', rank: 3, price: 1, marketCap: 1e11, change24h: 0 },
-      { symbol: 'BTC', rank: 1, price: 64000, marketCap: 1.28e12, change24h: -0.3 },
-      { symbol: 'ETH', rank: 2, price: 1800, marketCap: 2.2e11, change24h: 1.2 },
+      { symbol: 'USDT', rank: 1, price: 1, volume24: 9e9, change24h: 0 },
+      { symbol: 'ETH', rank: 2, price: 1800, volume24: 2.2e9, change24h: 1.2 },
+      { symbol: 'BTC', rank: 1, price: 64000, volume24: 8e9, change24h: -0.3 },
     ],
     10
   );
-  check('加密榜单排除稳定币并按市值排名', boardRows.length === 2 && boardRows[0].code === 'BTC' && boardRows[1].code === 'ETH');
+  check('加密榜单排除稳定币并按成交额排名', boardRows.length === 2 && boardRows[0].code === 'BTC' && boardRows[1].code === 'ETH');
+  const btcTicker = normalizeBinanceTicker({ symbol: 'BTCUSDT', lastPrice: '64000', priceChangePercent: '-0.3', quoteVolume: '8000000000' }, 1);
+  const badTickers = [
+    normalizeBinanceTicker({ symbol: 'BTCUPUSDT', lastPrice: '5', quoteVolume: '1e9' }),
+    normalizeBinanceTicker({ symbol: 'USDTUSDT', lastPrice: '1', quoteVolume: '2e9' }),
+    normalizeBinanceTicker({ symbol: 'ETHUSDT', lastPrice: '0', quoteVolume: '3e9' }),
+  ];
+  check('Binance ticker 解析现价涨跌与成交额并标记成交额排名', btcTicker && btcTicker.symbol === 'BTC' && btcTicker.price === 64000 && btcTicker.change24h === -0.3 && btcTicker.volume24 === 8e9 && btcTicker.rank === 1 && btcTicker.marketCap === null);
+  check('Binance ticker 排除杠杆币/稳定币/零价', badTickers.every((r) => r === null));
   const coinCandles = parseCryptoKlines([
     [1794873600000, '64000', '65000', '63000', '64500', '100', 1794960000000, '6500000'],
     [1794960000000, '64500', '66000', '64000', '65500', '120', 1795046400000, '7800000'],
@@ -439,12 +485,14 @@ function auditCandlestick(html, expectBars) {
   const btcKline = { metrics: { last: 1, r30: 5, r60: 10, r90: 20, ma20: 1, ma60: 1, trend: '震荡' } };
   check('趋势维度：强于 BTC 时可用且得分 > 60', scoreCryptoTrend(coinKline, btcKline).available && scoreCryptoTrend(coinKline, btcKline).score > 60);
   check('趋势维度：无 K 线时降级不可用', !scoreCryptoTrend(null, null).available);
-  const liqHi = scoreCryptoLiquidity({ amount: 5e9 }, { marketCap: 1e12, rank: 1 });
+  const liqHi = scoreCryptoLiquidity({ amount: 5e9 }, { rank: 1 });
   const liqLo = scoreCryptoLiquidity({ amount: 2e6 }, null);
-  check('流动性维度：大成交额高分且缺失市值仍可用', liqHi.available && liqLo.available && liqHi.score > liqLo.score);
-  const derOk = scoreCryptoDerivatives({ funding: -0.0001, oiUsd: 2e10, basisPct: 0.1, mark: 100, index: 99.9 }, { marketCap: 1e12 });
+  check('流动性维度：大成交额高分且缺失排名仍可用', liqHi.available && liqLo.available && liqHi.score > liqLo.score);
+  check('流动性维度：纯成交额口径不含市值文案', !/市值|换手/.test(liqHi.reasons.join('')) && /成交额排名/.test(liqHi.reasons.join('')));
+  const derOk = scoreCryptoDerivatives({ funding: -0.0001, oiUsd: 2e10, basisPct: 0.1, mark: 100, index: 99.9 }, null, { amount: 5e10 });
   check('合约维度：有合约数据时可用且给出得分', derOk.available && derOk.score > 40);
-  check('合约维度：无合约时降级不可用', !scoreCryptoDerivatives(null, { marketCap: 1e12 }).available);
+  check('合约维度：以 24h 成交额为分母且不出现市值文案', /24h 成交额/.test(derOk.reasons.join('')) && !/占市值/.test(derOk.reasons.join('')));
+  check('合约维度：无合约时降级不可用', !scoreCryptoDerivatives(null, null, { amount: 5e10 }).available);
   const sentFear = scoreCryptoSentiment({ current: 12, classification: 'Extreme Fear' }, { change30d: 20, current: 1e11, chain: 'Ethereum' });
   const sentGreed = scoreCryptoSentiment({ current: 88, classification: 'Extreme Greed' }, null);
   check('情绪维度：极度恐慌得分高于极度贪婪', sentFear.available && sentGreed.available && sentFear.score > sentGreed.score);
@@ -452,7 +500,7 @@ function auditCandlestick(html, expectBars) {
     quote: { amount: 5e9 },
     kline: coinKline,
     btcKline,
-    meta: { marketCap: 1e12, rank: 1 },
+    meta: { rank: 1 },
     derivatives: { funding: -0.0001, oiUsd: 2e10, basisPct: 0.1, mark: 100, index: 99.9 },
     fng: { current: 20, classification: 'Fear' },
     chainTvl: { change30d: 20, current: 1e11, chain: 'Ethereum' },
@@ -1179,9 +1227,15 @@ function auditCandlestick(html, expectBars) {
       return dec === String(plain[b.id] || '').trim();
     }) && Object.keys(plain).every((id) => blobs.some((b) => b.id === id));
   })());
-  check('产物不含 push2 域名请求（v2.9）', (() => {
+  /* v2.16：push2 实时接口（clist/stock-get）作为东财降级源重新引入；已下线的 push2his 仍禁用 */
+  check('不使用已下线的 push2his 历史行情接口', (() => {
+    const all = ['10-api.js', '25-hotlists.js', '26-etf.js', '27-crypto.js', '30-render-home.js']
+      .map((f) => fs.readFileSync(path.join(src, f), 'utf8')).join('\n');
+    return !/push2his\.eastmoney\.com/.test(all);
+  })());
+  check('产物不含 push2his，仅含允许的 push2 实时降级接口', (() => {
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-    return !/push2\.eastmoney\.com|push2his\.eastmoney\.com/.test(html);
+    return !/push2his\.eastmoney\.com/.test(html) && /push2\.eastmoney\.com/.test(html);
   })());
 
   console.log('基本面体检（v2.10，离线纯函数）');
@@ -1361,7 +1415,7 @@ function auditCandlestick(html, expectBars) {
   const etfProfile = buildProfile({ market: 'A', kind: 'etf', code: '512480', name: '半导体ETF' }, { fundamentals: { theme: '半导体', mapped: { name: '电子' } } });
   check('ETF 简介按主题说明运作方式与持仓', /开放式基金/.test(etfProfile.intro) && /半导体/.test(etfProfile.products) && /电子/.test(etfProfile.products));
   const btcProfile = buildProfile({ market: 'CRYPTO', kind: 'coin', code: 'BTC', name: '比特币' }, { meta: { rank: 1 } });
-  check('加密简介含主流币专属资料与市值排名', /工作量证明/.test(btcProfile.intro) && /矿工/.test(btcProfile.model) && btcProfile.facts.some((f) => f.value === '#1'));
+  check('加密简介含主流币专属资料与成交额排名', /工作量证明/.test(btcProfile.intro) && /矿工/.test(btcProfile.model) && btcProfile.facts.some((f) => f.value === '#1' && /成交额排名/.test(f.label)));
   const altcoin = buildProfile({ market: 'CRYPTO', kind: 'coin', code: 'ZZZ', name: '测试币' }, {});
   check('未收录币种使用通用说明且不编造用途', /通用说明/.test(altcoin.source) && /项目官方文档为准/.test(altcoin.products));
   const goldProfile = buildProfile({ market: 'COMMODITY', kind: 'commodity', code: 'gold', name: '黄金' }, {});

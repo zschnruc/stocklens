@@ -53,6 +53,93 @@ const FEATURES = [
   },
 ];
 
+/* 首页数据源标注：source 为实际使用来源，chain 为降级顺序。
+   榜单来源从数据层记录中读取，避免降级后仍显示主源造成误导。 */
+const BOARD_SOURCE_META = {
+  hot: { label: '榜单来源', scope: 'a', sort: 'amount', chain: ['东方财富', '新浪财经'] },
+  inflow: { label: '榜单来源', scope: 'a', sort: 'changepercent', chain: ['东方财富', '新浪财经'] },
+  limit: { label: '榜单来源', fixed: '东方财富涨停池', chain: [] },
+  etf: { label: '榜单来源', scope: 'etf', sort: 'amount', chain: ['东方财富', '新浪财经'] },
+  crypto: { label: '行情来源', fixed: 'Binance', chain: [] },
+  commodity: { label: '行情来源', fixed: '腾讯财经', chain: [] },
+};
+function boardSourceOf(kind) {
+  const meta = BOARD_SOURCE_META[kind];
+  if (!meta) return '';
+  return meta.fixed || recallBoardSource(meta.scope, meta.sort) || meta.chain[0] || '待获取';
+}
+function boardSourceHTML(kind, id = '') {
+  const meta = BOARD_SOURCE_META[kind];
+  if (!meta) return '';
+  const html = sourceBadgeHTML(meta.label, boardSourceOf(kind), meta.chain);
+  return id ? `<span id="${id}" class="board-source-slot">${html}</span>` : html;
+}
+function setBoardSource(kind, source) {
+  const id = { hot: 'hotBoardSource', inflow: 'inflowBoardSource', limit: 'limitBoardSource', etf: 'etfBoardSource', crypto: 'cryptoBoardSource', commodity: 'commodityBoardSource' }[kind];
+  const slot = id && $(id.startsWith('#') ? id : '#' + id);
+  if (!slot) return;
+  slot.innerHTML = sourceBadgeHTML(BOARD_SOURCE_META[kind].label, source || boardSourceOf(kind), BOARD_SOURCE_META[kind].chain);
+}
+
+/* 首页数据源对照：一次说明各模块的实际来源与降级链 */
+const HOME_SOURCE_GROUPS = [
+  { title: '搜索与行情', items: [
+    ['搜索联想', '腾讯财经', '腾讯 SmartBox；加密 / 商品使用内置品种库'],
+    ['股票 / ETF 行情', '腾讯财经', '腾讯财经 → 东方财富 → 新浪财经'],
+    ['加密行情', 'Binance', 'Binance 公开数据镜像'],
+    ['商品行情', '腾讯财经', '腾讯财经外盘期货报价'],
+  ] },
+  { title: '榜单与热点', items: [
+    ['成交 / 涨幅榜', '东方财富', '东方财富 → 新浪财经'],
+    ['涨停板', '东方财富涨停池', '非交易日向前回退最多 7 天'],
+    ['行业 ETF 榜', '东方财富', '东方财富 → 新浪财经'],
+    ['加密成交额榜', 'Binance', '24h 成交额排名，排除稳定币与杠杆币'],
+  ] },
+  { title: '研判数据', items: [
+    ['K 线（A 股 / ETF）', '腾讯财经', '腾讯前复权 → 腾讯不复权 → 新浪日线兜底'],
+    ['K 线（港美股）', '腾讯财经', '港美股无新浪日线兜底'],
+    ['K 线（加密 / 商品）', 'Binance / 新浪财经', '加密走 Binance；商品期货走新浪日线'],
+    ['个股研报', '东方财富', 'A 股东方财富；港美股 Finnhub + FMP'],
+    ['财务与基本面', '东方财富 F10', 'A 股东财 F10 / 数据中心；港股 HSF10；美股 F10 年报'],
+    ['新闻舆情', '东方财富资讯', '具体媒体见每条新闻署名'],
+    ['同业对照', '东方财富数据中心', '港股部分指标来自港股 F10'],
+  ] },
+  { title: '加密与本地计算', items: [
+    ['合约数据', 'Gate', 'USDT 永续合约资金费率与持仓量'],
+    ['恐慌贪婪指数', 'alternative.me', '逆向情绪参考'],
+    ['主链 TVL', 'DefiLlama', '仅映射具备独立主链的资产'],
+    ['技术指标 / 评分', '本地计算', '基于已获取 K 线与财务数据，无额外网络请求'],
+  ] },
+];
+
+function homeSourceDirectoryHTML() {
+  return `<section class="card source-directory" aria-labelledby="sourceDirectoryTitle">
+    <div class="source-directory-head">
+      <div>
+        <div class="section-kicker">数据溯源</div>
+        <h3 id="sourceDirectoryTitle">每个数字来自哪里</h3>
+      </div>
+      <p>所有数据均来自公开接口；每张卡片也会标注本次实际命中的来源。主源不可用时自动降级，来源标签同步切换。</p>
+    </div>
+    <div class="source-directory-grid">
+      ${HOME_SOURCE_GROUPS.map(
+        (g) => `<div class="source-directory-group">
+          <h4>${esc(g.title)}</h4>
+          ${g.items
+            .map(
+              ([label, source, detail]) => `<div class="source-directory-row">
+                <span class="sdr-label">${esc(label)}</span>
+                ${sourceBadgeHTML('', source)}
+                <small>${esc(detail)}</small>
+              </div>`
+            )
+            .join('')}
+        </div>`
+      ).join('')}
+    </div>
+  </section>`;
+}
+
 function stockDataset(stock) {
   return [
     `data-market="${esc(stock.market)}"`,
@@ -149,14 +236,17 @@ function homeHTML() {
       <div class="hot-row" id="hotRow">
         <span class="hot-label">热门</span>
         ${HOT_STOCKS.map((s) => stockButton(s, 'hot-chip')).join('')}
+        <span class="hot-source">${sourceBadgeHTML('行情', '腾讯财经', ['东方财富', '新浪财经'])}</span>
       </div>
       <div class="hot-row crypto-hot-row" id="cryptoHotRow">
         <span class="hot-label">加密</span>
         ${CRYPTO_HOT.map((sym) => cryptoChipHTML(sym)).join('')}
+        <span class="hot-source">${sourceBadgeHTML('行情', 'Binance')}</span>
       </div>
       <div class="hot-row commodity-hot-row" id="commodityHotRow">
         <span class="hot-label">商品</span>
         ${COMMODITY_LIST.map((c) => commodityChipHTML(c.key)).join('')}
+        <span class="hot-source">${sourceBadgeHTML('行情', '腾讯财经')}</span>
       </div>
       ${
         recent.length
@@ -193,6 +283,7 @@ function homeHTML() {
             <div class="board-head-main">
               <h3>成交热门 TOP 10</h3>
               <span>沪深 A 股 · 按当日成交额</span>
+              ${boardSourceHTML('hot', 'hotBoardSource')}
             </div>
             <div class="board-update">
               <span class="board-time" id="hotBoardTime">更新中…</span>
@@ -207,6 +298,7 @@ function homeHTML() {
             <div class="board-head-main">
               <h3>今日涨幅 TOP 10</h3>
               <span>沪深 A 股 · 按当日涨跌幅</span>
+              ${boardSourceHTML('inflow', 'inflowBoardSource')}
             </div>
             <div class="board-update">
               <span class="board-time" id="inflowBoardTime">更新中…</span>
@@ -221,6 +313,7 @@ function homeHTML() {
             <div class="board-head-main">
               <h3>涨停板 TOP 10</h3>
               <span>沪深 A 股 · 按连板数与封单额</span>
+              ${boardSourceHTML('limit', 'limitBoardSource')}
             </div>
             <div class="board-update">
               <span class="board-time" id="limitBoardTime">更新中…</span>
@@ -245,6 +338,7 @@ function homeHTML() {
             <div class="board-head-main">
               <h3>行业 ETF 热门榜</h3>
               <span>沪深场内基金 · 按成交额 · 同行业仅保留最大</span>
+              ${boardSourceHTML('etf', 'etfBoardSource')}
             </div>
             <div class="board-update">
               <span class="board-time" id="etfBoardTime">更新中…</span>
@@ -260,15 +354,16 @@ function homeHTML() {
       <div class="boards-head">
         <div class="section-kicker">加密资产</div>
         <h2 id="cryptoBoardTitle">加密热门 TOP 10</h2>
-        <p>按市值排名的加密资产（已排除稳定币）。点击进入独立研判页：趋势 / 流动 / 波动 / 合约 / 情绪五维评分。7×24 连续交易、无涨跌幅限制，仅作公开数据研究。</p>
+        <p>按 24h 成交额排名的加密资产（已排除稳定币与杠杆币）。点击进入独立研判页：趋势 / 流动 / 波动 / 合约 / 情绪五维评分。7×24 连续交易、无涨跌幅限制，仅作公开数据研究。</p>
       </div>
       <div class="boards-grid">
         <article class="card board-card" id="cryptoBoardCard">
           <div class="board-card-head">
             <span class="board-ico crypto">${ico('spark', 'lg')}</span>
             <div class="board-head-main">
-              <h3>加密市值 TOP 10</h3>
-              <span>Binance 行情 · CoinLore 市值排名 · USD 计价</span>
+              <h3>加密成交额 TOP 10</h3>
+              <span>Binance 行情 · 24h 成交额排名 · USD 计价</span>
+              ${boardSourceHTML('crypto', 'cryptoBoardSource')}
             </div>
             <div class="board-update">
               <span class="board-time" id="cryptoBoardTime">更新中…</span>
@@ -281,6 +376,8 @@ function homeHTML() {
     </section>
 
     ${commodityBoardHTML()}
+
+    ${homeSourceDirectoryHTML()}
 
     <section class="features" aria-labelledby="featureTitle">
       <div class="features-head">
@@ -304,7 +401,7 @@ function homeHTML() {
         <div class="coverage-row">${ico('check', 'sm')}<span><strong>A 股 · 全功能</strong>：行情 / K 线 / 个股与行业研报 / 财务成长 / 同业双榜 / 新闻舆情。</span></div>
         <div class="coverage-row warn">${ico('info', 'sm')}<span><strong>港股 · 简版</strong>：行情 / K 线 / 财务指标 / 同业标签 / 新闻舆情；研报区显示暂无免费中文源。</span></div>
         <div class="coverage-row warn">${ico('info', 'sm')}<span><strong>美股 · 简版</strong>：行情 / K 线 / 同业标签 / 新闻舆情；盈利成长与中文研报暂缺，评分按可用维度折算。</span></div>
-        <div class="coverage-row">${ico('spark', 'sm')}<span><strong>加密货币 · 独立口径</strong>：行情 / K 线 / 市值排名 / 合约资金费率与持仓 / 恐慌贪婪指数 / 主链 TVL；无财报与机构研报，评分不与其他市场直接比较。</span></div>
+        <div class="coverage-row">${ico('spark', 'sm')}<span><strong>加密货币 · 独立口径</strong>：行情 / K 线 / 24h 成交额排名 / 合约资金费率与持仓 / 恐慌贪婪指数 / 主链 TVL；无财报、机构研报与市值数据，评分不与其他市场直接比较。</span></div>
         <div class="coverage-row">${ico('pulse', 'sm')}<span><strong>大宗商品 · 轻量版</strong>：6 个核心品种的行情、日/周/月与分钟 K 线、五维技术研判；期货连续合约与现货存在基差，不做综合评分、库存与持仓。</span></div>
         <div class="coverage-row">${ico('shield', 'sm')}<span><strong>可解释性</strong>：每个维度展示得分、权重、数据覆盖与理由；数据不足时直接标注「不可用」。</span></div>
       </div>
@@ -423,6 +520,7 @@ async function loadRankBoard(kind, force = false) {
     if (!rows.length) throw new Error('empty');
     body.innerHTML = rows.map((s, i) => boardRowHTML(s, i, kind)).join('');
     body.dataset.loaded = '1';
+    setBoardSource(kind, recallBoardSource('a', kind === 'inflow' ? 'changepercent' : 'amount'));
     setBoardStatus(kind, 'ok', Date.now());
   } catch (e) {
     if (!body.isConnected) return;
@@ -447,6 +545,7 @@ async function loadLimitUpBoard(force = false) {
     if (!result || !result.list.length) throw new Error('empty');
     body.innerHTML = result.list.map((s, i) => boardRowHTML(s, i, 'limitup')).join('');
     body.dataset.loaded = '1';
+    setBoardSource('limit', '东方财富涨停池');
     setBoardStatus('limit', 'ok', Date.now());
     const timeEl = $(BOARD_UI.limit.time);
     if (timeEl && result.date) {
@@ -505,6 +604,7 @@ async function loadEtfBoard(force = false) {
     if (!rows.length) throw new Error('empty');
     body.innerHTML = rows.map((s, i) => etfRowHTML(s, i)).join('');
     body.dataset.loaded = '1';
+    setBoardSource('etf', recallBoardSource('etf', 'amount'));
     setBoardStatus('etf', 'ok', Date.now());
   } catch (e) {
     if (!body.isConnected) return;
@@ -513,7 +613,7 @@ async function loadEtfBoard(force = false) {
   }
 }
 
-/* 加密热门榜：按市值排名（CoinLore，已排除稳定币），点击直达 #/coin/{SYMBOL} */
+/* 加密热门榜：按 24h 成交额排名（Binance，已排除稳定币与杠杆币），点击直达 #/coin/{SYMBOL} */
 function cryptoRowHTML(stock, index) {
   const chgCls = pctClass(stock.changePct);
   return `
@@ -527,7 +627,7 @@ function cryptoRowHTML(stock, index) {
         <b>${fmtCryptoPrice(stock.price)}</b>
         <small class="${chgCls}">${fmtPct(stock.changePct)}</small>
       </span>
-      <span class="br-metric">${esc(fmtUsdCompact(stock.marketCap))}</span>
+      <span class="br-metric">${esc(fmtUsdCompact(stock.amount))}</span>
     </button>`;
 }
 
@@ -541,6 +641,7 @@ async function loadCryptoBoard(force = false) {
     if (!rows.length) throw new Error('empty');
     body.innerHTML = rows.map((s, i) => cryptoRowHTML(s, i)).join('');
     body.dataset.loaded = '1';
+    setBoardSource('crypto', 'Binance');
     setBoardStatus('crypto', 'ok', Date.now());
   } catch (e) {
     if (!body.isConnected) return;
@@ -647,7 +748,7 @@ function suggestionHTML(items) {
     </button>`
       )
       .join('') +
-    `<div class="sug-hint"><span>↑ ↓ 选择 · Enter 打开</span><span>行情来自腾讯财经 / Binance</span></div>`
+    `<div class="sug-hint"><span>↑ ↓ 选择 · Enter 打开</span><span>联想 腾讯财经 · 行情 腾讯 / 东财 / 新浪 · 加密 Binance</span></div>`
   );
 }
 

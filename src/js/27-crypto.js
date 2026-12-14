@@ -1,9 +1,10 @@
 /* ============================================================
    加密资产数据层 + 五维评分
-   行情/K 线：Binance 数据镜像（无需 Key，CORS *）
-   市值/排名：CoinLore 前 100 名
+   行情/K 线/榜单规模：Binance 数据镜像全量 tickers（无需 Key，CORS *）
    合约数据：Gate U 本位合约公开接口
    情绪/生态：alternative.me 恐慌贪婪指数 + DefiLlama 主链 TVL
+   v2.16 起全面移除 CoinLore：榜单按 24h 成交额排名，流动性/合约的
+   "市值" 口径统一改为 24h 成交额（Binance 无市值数据，不臆造）。
    评分与股票/ETF 完全隔离：趋势 / 流动 / 波动 / 合约 / 情绪。
    缺失维度降级不臆造，并按权重覆盖率施加惩罚。
    ============================================================ */
@@ -11,7 +12,6 @@
 
 const CRYPTO_API = {
   binance: 'https://data-api.binance.vision/api/v3',
-  coinlore: 'https://api.coinlore.net/api',
   gate: 'https://api.gateio.ws/api/v4',
   fng: 'https://api.alternative.me/fng/',
   llama: 'https://api.llama.fi',
@@ -81,9 +81,9 @@ const CRYPTO_DIM_META = [
   },
   {
     key: 'liquidity', name: '流动性与规模', short: '流动', weight: 20, icon: 'layers',
-    plain: '成交额和市值越大，买卖越不容易滑点，也越难被少量资金操纵。',
-    detail: '24 小时成交额 50% + 换手率 30% + 市值排名 20%。小市值币种即使短期涨得好，进出成本也可能吃掉收益。',
-    terms: ['turnover', 'etfScale'],
+    plain: '成交额越大、全市场成交排名越靠前，买卖越不容易滑点，也越难被少量资金操纵。',
+    detail: '24 小时成交额 50% + 全市场成交额排名 50%。成交额小的币种即使短期涨得好，进出成本也可能吃掉收益。数据来源 Binance，不含市值口径。',
+    terms: ['etfScale'],
   },
   {
     key: 'volatility', name: '波动与回撤', short: '波动', weight: 20, icon: 'activity',
@@ -94,7 +94,7 @@ const CRYPTO_DIM_META = [
   {
     key: 'derivatives', name: '合约与杠杆', short: '合约', weight: 20, icon: 'pulse',
     plain: '看合约市场的杠杆挤不挤：费率极端、持仓过高都意味着踩踏风险。',
-    detail: '资金费率 45% + 持仓量/市值 30% + 期现基差 25%，数据来自 Gate，仅覆盖有 U 本位合约的币种。',
+    detail: '资金费率 45% + 持仓量/24h成交额 30% + 期现基差 25%，数据来自 Gate，仅覆盖有 U 本位合约的币种。',
     terms: ['fundingRate', 'openInterest'],
   },
   {
@@ -154,7 +154,7 @@ function cryptoResolveQuery(query) {
   return byName ? normalizeCoinStock({ symbol: byName }) : null;
 }
 
-/* 异步搜索：代码/中英文名前缀匹配 CoinLore 前 100（含缓存，不额外请求） */
+/* 异步搜索：代码/中英文名前缀匹配 Binance 成交额前 100（含缓存，不额外请求） */
 async function searchCrypto(query) {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return [];
@@ -333,35 +333,46 @@ function getCryptoBtcKline() {
 
 /* ---------------- 市值 / 排名 ---------------- */
 
-function normalizeCoinloreRow(r) {
+/* 杠杆代币后缀：UP/DOWN/BULL/BEAR（如 BTCUPUSDT）不参与榜单与搜索 */
+const CRYPTO_LEVERAGED = /(?:UP|DOWN|BULL|BEAR)USDT$/;
+
+/* 纯函数：Binance 24hr ticker → 统一币种行。
+   成交额口径用 quoteVolume（USDT 计），无市值/流通量字段，不臆造。 */
+function normalizeBinanceTicker(r, rank = null) {
   if (!r) return null;
-  const symbol = String(r.symbol || '').trim().toUpperCase();
-  if (!symbol) return null;
+  const pair = String(r.symbol || '').trim().toUpperCase();
+  if (!pair.endsWith('USDT') || CRYPTO_LEVERAGED.test(pair)) return null;
+  const symbol = pair.slice(0, -4);
+  if (!symbol || CRYPTO_STABLES.has(symbol)) return null;
+  const price = num(r.lastPrice);
+  if (!Number.isFinite(price) || price <= 0) return null;
   return {
-    id: r.id,
     symbol,
-    name: String(r.name || symbol),
-    rank: num(r.rank),
-    price: num(r.price_usd),
-    change1h: num(r.percent_change_1h),
-    change24h: num(r.percent_change_24h),
-    change7d: num(r.percent_change_7d),
-    marketCap: num(r.market_cap_usd),
-    volume24: num(r.volume24),
-    circulating: num(r.csupply),
-    totalSupply: num(r.tsupply),
-    maxSupply: num(r.msupply),
+    name: CRYPTO_NAMES[symbol] || symbol,
+    rank: Number.isFinite(rank) ? rank : null,     /* 24h 成交额排名（非市值） */
+    price,
+    change24h: num(r.priceChangePercent),
+    volume24: num(r.quoteVolume),                   /* 24h 成交额（USDT） */
+    quoteVolume: num(r.quoteVolume),
+    marketCap: null,                                /* Binance 无市值：显式置空，下游按成交额口径降级 */
+    circulating: null,
+    totalSupply: null,
+    maxSupply: null,
   };
 }
 
+/* Binance 全量 24hr tickers → 成交额降序的币种行（供榜单/搜索/元数据共用）。
+   保留了 getCryptoTop100 名称以兼容既有调用点，语义已改为"成交额 TOP100"。 */
 function getCryptoTop100(force = false) {
-  return cached('crypto:coinlore:top100', CRYPTO_TTL.meta, async () => {
-    const data = await fetchJSON(`${CRYPTO_API.coinlore}/tickers/?start=0&limit=100`, { timeout: 12000 });
-    const rows = data && Array.isArray(data.data) ? data.data : [];
-    return rows
-      .map(normalizeCoinloreRow)
+  return cached('crypto:binance:tickers', CRYPTO_TTL.meta, async () => {
+    const data = await fetchJSON(`${CRYPTO_API.binance}/ticker/24hr`, { timeout: 20000 });
+    const list = (Array.isArray(data) ? data : [])
+      .map((r) => normalizeBinanceTicker(r))
       .filter(Boolean)
-      .sort((a, b) => (a.rank || 999) - (b.rank || 999));
+      .sort((a, b) => (b.volume24 || 0) - (a.volume24 || 0))
+      .slice(0, 100);
+    if (!list.length) throw new Error('Binance 榜单数据为空');
+    return list.map((r, i) => ({ ...r, rank: i + 1 }));
   }, force);
 }
 
@@ -372,11 +383,11 @@ function getCryptoMeta(symbol) {
     .catch(() => null);
 }
 
-/* 纯函数：CoinLore 榜单 → 首页加密热门（排除稳定币、按市值排名） */
+/* 纯函数：Binance 成交额榜单 → 首页加密热门（稳定币/杠杆币已在上层排除） */
 function cryptoBoardRows(rows, size = 10) {
   return (Array.isArray(rows) ? rows : [])
     .filter((r) => r && r.symbol && !CRYPTO_STABLES.has(r.symbol) && Number.isFinite(r.price))
-    .sort((a, b) => (a.rank || 999) - (b.rank || 999))
+    .sort((a, b) => (b.volume24 || 0) - (a.volume24 || 0))
     .slice(0, size)
     .map((r) => ({
       ...normalizeCoinStock({ symbol: r.symbol, name: CRYPTO_NAMES[r.symbol] || r.name }),
@@ -567,39 +578,31 @@ function scoreCryptoTrend(kline, btcKline) {
   };
 }
 
+/* v2.16：Binance 无市值数据，流动性维度改为纯成交额口径（成交额 50% + 成交额排名 50%），
+   不臆造市值与换手率。rank 为全市场 24h 成交额排名。 */
 function scoreCryptoLiquidity(quote, meta) {
   const volume = num(quote && (quote.amount ?? quote.quoteVolume));
   if (!Number.isFinite(volume)) {
     return { available: false, note: '24h 成交额数据缺失', reasons: [] };
   }
-  const cap = num(meta && meta.marketCap);
-  const rank = num(meta && meta.rank);
-  const turnover = Number.isFinite(cap) && cap > 0 ? (volume / cap) * 100 : null;
+  const rank = num(meta && (meta.rank ?? meta.volumeRank));
   const volS = band(volume, [
     [5e9, 98], [1e9, 92], [3e8, 84], [1e8, 76], [3e7, 64], [1e7, 52], [3e6, 38], [5e5, 24],
   ], 12);
-  const turnS = cryptoTurnoverScore(turnover);
   const rankS = Number.isFinite(rank)
-    ? rank <= 10 ? 95 : rank <= 30 ? 84 : rank <= 50 ? 74 : rank <= 100 ? 62 : 50
+    ? rank <= 10 ? 98 : rank <= 30 ? 88 : rank <= 50 ? 78 : rank <= 100 ? 66 : 52
     : null;
-  let sum = 0;
-  let w = 0;
-  if (volS !== null) { sum += volS * 0.5; w += 0.5; }
-  if (turnS !== null) { sum += turnS * 0.3; w += 0.3; }
-  if (rankS !== null) { sum += rankS * 0.2; w += 0.2; }
+  let sum = volS * 0.5;
+  let w = 0.5;
+  if (rankS !== null) { sum += rankS * 0.5; w += 0.5; }
   const reasons = [`24h 成交额约 ${fmtUsdCompact(volume)}，成交额分 ${volS}。`];
-  if (turnover !== null) {
-    reasons.push(`换手率（24h 成交额 ÷ 市值）约 ${turnover.toFixed(2)}%，换手分 ${turnS}；1%–15% 为健康活跃区，>50% 多为投机换手。`);
-  } else {
-    reasons.push('市值数据缺失，换手率子项未计入。');
-  }
-  if (rankS !== null) reasons.push(`CoinLore 市值排名第 ${rank}，排名分 ${rankS}。`);
-  else reasons.push('市值排名数据缺失，排名子项未计入。');
-  reasons.push('子项权重：成交额 50% / 换手率 30% / 市值排名 20%。');
+  if (rankS !== null) reasons.push(`全市场 24h 成交额排名第 ${rank}，排名分 ${rankS}。`);
+  else reasons.push('成交额排名数据缺失，排名子项未计入，仅按成交额绝对规模计分。');
+  reasons.push(rankS !== null ? '子项权重：成交额 50% / 成交额排名 50%。' : '子项权重：成交额 100%（排名缺失）。');
   return {
     available: true,
     score: Math.round(w > 0 ? sum / w : 50),
-    note: `24h ${fmtUsdCompact(volume)}${turnover !== null ? ` · 换手 ${turnover.toFixed(2)}%` : ''}${Number.isFinite(rank) ? ` · #${rank}` : ''}`,
+    note: `24h ${fmtUsdCompact(volume)}${Number.isFinite(rank) ? ` · 成交排名第 ${rank}` : ''}`,
     reasons,
   };
 }
@@ -639,14 +642,17 @@ function scoreCryptoVolatility(kline) {
   };
 }
 
-function scoreCryptoDerivatives(derivatives, meta) {
+/* v2.16：分母口径由市值改为 24h 成交额（Binance 无市值）。
+   第三参数 quote 提供成交额；缺失时兼容读取 meta.marketCap 作为旧口径兜底。 */
+function scoreCryptoDerivatives(derivatives, meta, quote) {
   const d = derivatives;
   if (!d || !Number.isFinite(d.funding)) {
     return { available: false, note: '暂无 U 本位合约数据', reasons: [] };
   }
   const fundS = cryptoFundingScore(d.funding);
-  const cap = num(meta && meta.marketCap);
-  const ratio = Number.isFinite(d.oiUsd) && Number.isFinite(cap) && cap > 0 ? (d.oiUsd / cap) * 100 : null;
+  const turnover = num(quote && (quote.amount ?? quote.quoteVolume));
+  const base = Number.isFinite(turnover) && turnover > 0 ? turnover : num(meta && meta.marketCap);
+  const ratio = Number.isFinite(d.oiUsd) && Number.isFinite(base) && base > 0 ? (d.oiUsd / base) * 100 : null;
   const oiS = Number.isFinite(ratio)
     ? band(ratio, [[25, 30], [15, 42], [8, 56], [4, 72], [1.5, 84], [0.5, 70]], 55)
     : null;
@@ -660,20 +666,20 @@ function scoreCryptoDerivatives(derivatives, meta) {
     `当前 8h 资金费率 ${(d.funding * 100).toFixed(4)}%，费率分 ${fundS}；极端正费率代表多头拥挤，负费率代表空头拥挤（逆向情绪小幅加分）。`,
   ];
   if (Number.isFinite(ratio)) {
-    reasons.push(`持仓量约 ${fmtUsdCompact(d.oiUsd)}，占市值 ${ratio.toFixed(2)}%，杠杆分 ${oiS}；1%–5% 相对健康，>15% 需警惕高杠杆清算风险。`);
+    reasons.push(`持仓量约 ${fmtUsdCompact(d.oiUsd)}，占 24h 成交额 ${ratio.toFixed(2)}%，杠杆分 ${oiS}；比例越高，价格对强制平仓越敏感。`);
   } else {
-    reasons.push('市值或持仓量数据缺失，持仓量占市值子项未计入。');
+    reasons.push('成交额或持仓量数据缺失，持仓量占比子项未计入。');
   }
   if (Number.isFinite(d.basisPct)) {
     reasons.push(`标记价 ${fmtPrice(d.mark, 2)} / 指数价 ${fmtPrice(d.index, 2)}，基差 ${d.basisPct.toFixed(3)}%，基差分 ${basisS}。`);
   } else {
     reasons.push('基差数据缺失，基差子项未计入。');
   }
-  reasons.push('子项权重：资金费率 45% / 持仓量÷市值 30% / 期现基差 25%。合约数据来自 Gate，仅覆盖有 U 本位合约的币种。');
+  reasons.push('子项权重：资金费率 45% / 持仓量÷24h成交额 30% / 期现基差 25%。合约数据来自 Gate，仅覆盖有 U 本位合约的币种。');
   return {
     available: true,
     score: Math.round(w > 0 ? sum / w : 50),
-    note: `费率 ${(d.funding * 100).toFixed(4)}%${Number.isFinite(ratio) ? ` · OI/市值 ${ratio.toFixed(1)}%` : ''}`,
+    note: `费率 ${(d.funding * 100).toFixed(4)}%${Number.isFinite(ratio) ? ` · OI/成交 ${ratio.toFixed(1)}%` : ''}`,
     reasons,
   };
 }
@@ -726,7 +732,7 @@ function computeCryptoScore({ quote, kline, btcKline, meta, derivatives, fng, ch
     trend: scoreCryptoTrend(kline, btcKline),
     liquidity: scoreCryptoLiquidity(quote, meta),
     volatility: scoreCryptoVolatility(kline),
-    derivatives: scoreCryptoDerivatives(derivatives, meta),
+    derivatives: scoreCryptoDerivatives(derivatives, meta, quote),
     sentiment: scoreCryptoSentiment(fng, chainTvl),
   };
   const dims = CRYPTO_DIM_META.map((m) => {

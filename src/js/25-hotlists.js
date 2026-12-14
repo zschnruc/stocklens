@@ -1,6 +1,6 @@
 /* ============================================================
    Home board lists — 成交热门榜 / 今日涨幅榜 / 涨停板
-   前两榜各 1 个新浪排行榜请求；涨停板走东方财富涨停池（push2ex），
+   前两榜走东方财富行情排行榜（失败降级新浪排行榜）；涨停板走东方财富涨停池（push2ex），
    非交易日向前回退最多 7 天并标注实际数据日期。失败/空数据独立降级。
    ============================================================ */
 'use strict';
@@ -22,13 +22,14 @@ function normalizeHotlistRow(r) {
   };
 }
 
-/* 通用榜单拉取：sort 为新浪榜单排序字段；现价/涨跌幅随榜单返回 */
+/* 通用榜单拉取：东财 clist 主源 → 新浪排行榜备援（v2.16）。
+   sort 为排序口径（amount/changepercent）；现价/涨跌幅随榜单返回。 */
 function fetchRankBoard(kind, sort, size = HOTLIST_SIZE, force = false) {
   const n = clamp(Math.round(Number(size) || HOTLIST_SIZE), 5, 30);
   return cached(`hotlist:${kind}:${n}`, HOTLIST_TTL, async () => {
-    const rows = await fetchSinaRank('hs_a', sort, n);
-    return rows
-      .map((r) => normalizeHotlistRow(sinaRankToEm(r)))
+    const result = await fetchBoardRows('a', 'hs_a', sort, n);
+    return result.rows
+      .map((r) => normalizeHotlistRow(r))
       .filter((s) => s && Number.isFinite(s.price))
       .slice(0, n);
   }, force);

@@ -184,7 +184,11 @@ function renderStockHeader(stock, quote, profile) {
         <span class="mini-sep"></span>
         <span>${marketLabel(stock.market)} · ${esc(quote.currency)}</span>
         <span class="mini-sep"></span>
-        <span class="source-note" style="margin:0">行情来自腾讯财经 · ${esc(quote.time)}</span>
+        <span class="source-note" style="margin:0">${sourceBadgeHTML(
+          '行情',
+          quote.source || '腾讯财经',
+          ['腾讯财经', '东方财富', '新浪财经']
+        )} · ${esc(quote.time)}</span>
       </div>
       <div class="data-status" id="dataStatus">
         ${statusPill('reports', 'loading', '研报 加载中')}
@@ -457,7 +461,7 @@ function renderChartSection(kline) {
         <span class="kline-legend" aria-hidden="true"><i class="ma20"></i>MA20<i class="ma60"></i>MA60</span>
         <span class="kline-meta" data-role="kline-range">${esc(fmtDate(first.date, intraday))} — ${esc(fmtDate(last.date, intraday))} · ${pts.length} 根</span>
         <span class="kline-meta">${adjusted ? '前复权 · ' : ''}${periodLabel}${isCoin ? ' · UTC' : ''}</span>
-        ${/兜底/.test(String(kline.source || '')) ? `<span class="kline-note">数据源：${esc(kline.source)}</span>` : ''}</div>
+        ${sourceBadgeHTML('K 线', kline.source || '—', isCommodity ? [] : ['腾讯财经', '新浪财经'])}</div>
       ${chartSubControls(pts.length, hasVolume)}
       ${anchors ? '<span class="kline-note">目标价为研报发布口径，前复权 K 线在最新交易日与实际价格基本一致</span>' : ''}
       ${chartBody}
@@ -560,10 +564,11 @@ function reportItemHTML(r, showStock = false) {
   </div>`;
 }
 
-function reportsTools(count) {
+function reportsTools(count, market = 'A') {
+  const source = market === 'A' ? '东方财富研报中心' : 'Finnhub / FMP';
   return `<span class="badge">${count} 篇</span>
     <input class="filter-input" type="search" placeholder="筛选标题 / 机构" data-filter-target="reportsBody" aria-label="筛选研报">
-    <span class="source-note">东方财富研报</span>`;
+    ${sourceBadgeHTML('研报', source)}`;
 }
 
 function renderStockReports(data, market) {
@@ -674,8 +679,8 @@ function renderStockReports(data, market) {
   const head = section && section.querySelector('.section-head');
   if (head) {
     const tools = head.querySelector('.section-tools');
-    if (tools) tools.innerHTML = reportsTools(data.list.length);
-    else head.insertAdjacentHTML('beforeend', `<div class="section-tools">${reportsTools(data.list.length)}</div>`);
+    if (tools) tools.innerHTML = reportsTools(data.list.length, market);
+    else head.insertAdjacentHTML('beforeend', `<div class="section-tools">${reportsTools(data.list.length, market)}</div>`);
   }
   body.innerHTML = `<div class="report-list">${data.list.slice(0, 20).map((r) => reportItemHTML(r)).join('')}</div>
     <div class="source-note" style="margin-top:10px">共 ${data.list.length} 篇 · 数据来自东方财富研报中心 · 点击标题或 PDF 查看原文${
@@ -713,7 +718,7 @@ function renderIndustrySection(industry, market, industryName, refInfo) {
     const tools = head.querySelector('.section-tools');
     const toolsHTML = `<span class="badge">${industry.list.length} 篇</span>
       <input class="filter-input" type="search" placeholder="筛选标题 / 机构" data-filter-target="industryBody" aria-label="筛选行业研报">
-      <span class="source-note">东方财富行业研报</span>`;
+      ${sourceBadgeHTML('行业研报', '东方财富')}`;
     if (tools) tools.innerHTML = toolsHTML;
     else head.insertAdjacentHTML('beforeend', `<div class="section-tools">${toolsHTML}</div>`);
   }
@@ -800,7 +805,9 @@ function renderPeersSection(peers, market) {
       <div class="peer-foot"><span>${peers.profit.length ? profitNote : '利润数据暂不可用'}</span><span>${reportNote}</span></div>
     </div>
   </div>
-  <div class="source-note" style="margin-top:10px">${esc(note)} · 已剔除本股 · 点击公司名可查看完整分析</div>`;
+  <div class="source-note" style="margin-top:10px">${sourceBadgeHTML('同业', source)}<span class="dot"></span>${esc(
+    note
+  )} · 已剔除本股 · 点击公司名可查看完整分析</div>`;
   const count = new Set([...peers.cap, ...peers.profit].map((p) => `${p.market}_${p.code}`)).size;
   updateStatus('peers', 'ok', `同业 ${count} 家`);
 }
@@ -878,6 +885,7 @@ function renderFinancialSection(f, market) {
         <div class="fin-period">${esc(periodLabel)} <span>· ${esc(f.reportDate || '')}</span></div>
       </div>
       <span class="badge">${f10Label} · ${esc(currency)}</span>
+      ${sourceBadgeHTML('财务', f.source || '东方财富 F10')}
     </div>
     <div class="fin-grid">
       <div class="fin-item"><label>营业收入</label><strong>${finMoney(f.revenue, currency)}</strong>${
@@ -1046,10 +1054,10 @@ function renderNewsSection(news, market, opts = {}) {
         .join('')}
     </div>
   </div>
-  <div class="source-note" style="margin-top:10px">新闻来自东方财富资讯搜索 · 展示最新 ${Math.min(
-    s.total,
-    15
-  )} 条 · ${marketLabel(market)}关键词匹配</div>`;
+  <div class="source-note" style="margin-top:10px">${sourceBadgeHTML(
+    '新闻',
+    '东方财富资讯搜索'
+  )}<span class="dot"></span>展示最新 ${Math.min(s.total, 15)} 条 · ${marketLabel(market)}关键词匹配</div>`;
   updateStatus('news', 'ok', `舆情 ${s.total} 条`);
 }
 

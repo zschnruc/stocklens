@@ -389,8 +389,27 @@ border-bottom:1px solid var(--line);transition:background .15s
 .sug-empty{padding:16px;color:var(--muted);font-size:12.5px;text-align:center}
 .hot-row{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:16px;font-size:11.5px;color:var(--faint)}
 .hot-row .hot-label{margin-right:2px}
+.hot-source{display:inline-flex;align-items:center;margin-left:4px}
 .hot-chip{padding:4px 9px;border-radius:6px;border:1px solid transparent;color:var(--muted);transition:all .16s}
 .hot-chip:hover{color:var(--gold-2);border-color:rgba(231,180,92,.22);background:rgba(231,180,92,.06)}
+
+
+.source-directory{margin-top:18px;padding:24px 26px}
+.source-directory-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap}
+.source-directory-head h3{font-family:var(--serif);font-size:22px;font-weight:600;margin-top:6px}
+.source-directory-head p{max-width:620px;color:var(--muted);font-size:11px;line-height:1.8}
+.source-directory-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 28px;margin-top:20px}
+.source-directory-group{padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.012)}
+.source-directory-group h4{font-size:12px;color:var(--gold-2);font-weight:600;margin-bottom:8px;letter-spacing:.02em}
+.source-directory-row{display:grid;grid-template-columns:120px auto;align-items:center;gap:6px 10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.source-directory-row:last-child{border-bottom:none}
+.source-directory-row .sdr-label{font-size:11px;color:var(--text-2);font-weight:600}
+.source-directory-row small{grid-column:1/-1;color:var(--faint);font-size:10px;line-height:1.6}
+@media(max-width:760px){
+.source-directory{padding:20px 16px}
+.source-directory-grid{grid-template-columns:1fr;gap:12px}
+.source-directory-row{grid-template-columns:108px auto}
+}
 
 
 .watch-item{display:inline-flex;align-items:center}
@@ -854,6 +873,23 @@ background:rgba(240,112,112,.045);display:flex;align-items:flex-start;gap:12px
 .loading-row .spinner{width:14px;height:14px;border-width:1.5px}
 .source-note{display:flex;align-items:center;gap:5px;font-size:9px;color:var(--faint);margin-top:8px;flex-wrap:wrap}
 .source-note .dot{width:2px;height:2px;border-radius:50%;background:var(--faint)}
+
+.source-badge{
+display:inline-flex;align-items:center;gap:4px;max-width:100%;
+padding:2px 7px;border:1px solid var(--line);border-radius:20px;
+background:rgba(255,255,255,.02);color:var(--faint);
+font-size:9px;line-height:1.5;white-space:nowrap;vertical-align:middle
+}
+.source-badge .dot{width:4px;height:4px;border-radius:50%;background:var(--teal);box-shadow:0 0 6px rgba(88,211,195,.45);flex:0 0 auto}
+.source-badge b{color:var(--text-2);font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.source-badge .source-chain{margin-left:2px;padding-left:6px;border-left:1px solid var(--line);color:var(--faint);font-size:8.5px;overflow:hidden;text-overflow:ellipsis}
+html[data-theme="light"] .source-badge{background:rgba(30,45,70,.035)}
+@media print{
+.source-badge{background:none!important;border-color:#bbb!important;color:#555!important;}
+.source-badge .dot{background:#777!important;box-shadow:none!important}
+.source-badge b{color:#333!important}
+.source-badge .source-chain{color:#666!important;border-color:#ccc!important}
+}
 
 
 .data-status{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px}
@@ -1366,6 +1402,9 @@ color:var(--gold);background:rgba(231,180,92,.1);border:1px solid rgba(231,180,9
 .board-ico .ico svg{width:21px;height:21px}
 .board-card-head h3{font-size:15px;font-weight:600;margin:0;letter-spacing:.01em}
 .board-head-main span{display:block;font-size:10.5px;color:var(--faint);margin-top:2px}
+.board-source-slot{display:block;margin-top:5px}
+.board-source-slot .source-badge{max-width:100%;white-space:normal}
+.board-source-slot .source-badge b,.board-source-slot .source-chain{white-space:nowrap}
 
 .board-list{padding-top:6px}
 .board-row{
@@ -1941,8 +1980,8 @@ font-size:11px;line-height:1.7;color:var(--faint);
       </div>
     </div>
     <div class="footer-meta">
-      <p>数据来源：腾讯财经 · 东方财富 · 新浪财经公开接口</p>
-      <p>研值 StockLens v2.15.0 · 构建于 2026/12/10 14:06:46</p>
+      <p>数据来源：腾讯财经 · 东方财富 · 新浪财经 · Binance · Gate · alternative.me · DefiLlama 公开接口，来源以各页面标签为准</p>
+      <p>研值 StockLens v2.16.0 · 构建于 2026/12/14 15:52:49</p>
       <p>本工具仅供研究学习，评分不构成投资建议。市场有风险，投资需谨慎。</p>
     </div>
   </div>
@@ -1995,6 +2034,18 @@ function debounce(fn, wait = 220) {
     clearTimeout(t);
     t = setTimeout(() => fn.apply(this, args), wait);
   };
+}
+
+/* 数据源标注：source 是本页正在使用的实际来源，chain 是可用时的降级顺序。
+   统一生成 HTML，避免各模块文案漂移；title 保留完整降级链便于追溯。 */
+function sourceBadgeHTML(label, source, chain = '') {
+  const name = String(source || '').trim() || '待获取';
+  const chainText = Array.isArray(chain) ? chain.filter(Boolean).join(' → ') : String(chain || '').trim();
+  const title = chainText ? `数据来源：${name}｜取数优先级：${chainText}` : `数据来源：${name}`;
+  const aria = `数据来源 ${label || ''} ${name}${chainText ? `，优先级 ${chainText}` : ''}`;
+  return `<span class="source-badge" title="${esc(title)}" aria-label="${esc(aria)}"><i class="dot"></i>${esc(
+    label ? label + '：' : ''
+  )}<b>${esc(name)}</b>${chainText ? `<span class="source-chain">备选 ${esc(chainText)}</span>` : ''}</span>`;
 }
 function todayISO() {
   const d = new Date();
@@ -2853,11 +2904,11 @@ intro: info.intro,
 model: info.model,
 products: info.products,
 facts: [
-Number.isFinite(rank) && rank > 0 ? profileFact('市值排名', '#' + rank) : null,
+Number.isFinite(rank) && rank > 0 ? profileFact('成交额排名', '#' + rank) : null,
 profileFact('所属生态', chain),
 profileFact('计价与时段', 'USD · 7×24 小时'),
 ].filter(Boolean),
-source: '内置币种资料 + CoinLore 元数据',
+source: '内置币种资料 + Binance 成交数据',
 note: '加密资产波动大，境内虚拟货币相关业务活动属于非法金融活动。',
 };
 }
@@ -2870,8 +2921,8 @@ chain
 ? `属于 ${chain} 生态资产，链上转账与智能合约活动决定其使用场景；供应机制、社区共识与市场情绪共同影响价格。`
 : '供应机制、社区共识与市场情绪共同影响价格；本工具未提供该币种的链上基本面数据。',
 products: '通常用于生态内支付、手续费、质押或治理，具体用途以项目官方文档为准。',
-facts: [Number.isFinite(rank) && rank > 0 ? profileFact('市值排名', '#' + rank) : null].filter(Boolean),
-source: '通用说明 + CoinLore 元数据',
+facts: [Number.isFinite(rank) && rank > 0 ? profileFact('成交额排名', '#' + rank) : null].filter(Boolean),
+source: '通用说明 + Binance 成交数据',
 note: '该币种未收录专属资料，以上为通用描述，不构成项目背书。',
 };
 }
@@ -3061,6 +3112,55 @@ f20: num(r && r.mktcap) != null ? num(r.mktcap) * 1e4 : null,
 f9: r && r.per,
 f23: r && r.pb,
 };
+}
+const EM_CLIST = 'https://push2.eastmoney.com/api/qt/clist/get';
+const EM_RANK_FS = {
+a: 'm:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23',
+etf: 'b:MK0021,b:MK0022,b:MK0023,b:MK0024',
+};
+const EM_RANK_FID = { amount: 'f6', changepercent: 'f3' };
+const EM_RANK_FIELDS = 'f12,f13,f14,f2,f3,f6,f20,f9,f23';
+async function fetchEmRank(scope, sort, size) {
+const fs = EM_RANK_FS[scope];
+const fid = EM_RANK_FID[sort];
+if (!fs || !fid) throw new Error('未知的榜单口径');
+const params = new URLSearchParams({
+pn: '1', pz: String(size), po: '1', np: '1',
+fltt: '2', invt: '2', fid, fs, fields: EM_RANK_FIELDS,
+});
+const data = await fetchJSON(`${EM_CLIST}?${params}`, { timeout: 12000 });
+const diff = data && data.data && data.data.diff;
+if (!Array.isArray(diff) || !diff.length) throw new Error('东财榜单数据为空');
+return diff;
+}
+const BOARD_SOURCE_TTL = 10 * 60 * 1000;
+const BOARD_SOURCE_KEYS = { a: 'board:source:a', etf: 'board:source:etf' };
+function rememberBoardSource(scope, source, sort) {
+const key = BOARD_SOURCE_KEYS[scope];
+if (!key || !source) return;
+const prev = store.get(key) || {};
+const next = { ...prev, [sort]: { source, t: Date.now() } };
+store.set(key, next);
+memSet(key, { t: Date.now(), d: next });
+}
+function recallBoardSource(scope, sort) {
+const key = BOARD_SOURCE_KEYS[scope];
+if (!key) return '';
+const hit = store.get(key) || (memCache.get(key) || {}).d;
+const entry = hit && hit[sort];
+if (!entry || !entry.source || Date.now() - (entry.t || 0) > BOARD_SOURCE_TTL) return '';
+return entry.source;
+}
+async function fetchBoardRows(scope, sinaNode, sort, size) {
+try {
+const rows = await fetchEmRank(scope, sort, size);
+rememberBoardSource(scope, '东方财富', sort);
+return { rows, source: '东方财富', failed: null };
+} catch (emErr) {
+const rows = await fetchSinaRank(sinaNode, sort, size);
+rememberBoardSource(scope, '新浪财经', sort);
+return { rows: rows.map(sinaRankToEm), source: '新浪财经', failed: String(emErr && emErr.message || emErr) };
+}
 }
 function jsonp(url, options = {}) {
 const { timeout = 12000, callbackParam = 'cb' } = options;
@@ -3308,7 +3408,89 @@ quote.low52 = num(f[49]);
 }
 return quote;
 }
-async function fetchQuoteKey(key) {
+function emKeyToSecids(key) {
+const k = String(key || '').trim();
+if (/^hk/i.test(k)) return ['116.' + k.replace(/\D/g, '').padStart(5, '0').slice(-5)];
+if (/^us/i.test(k)) {
+const code = usTencentCode(k);
+return ['105.' + code, '106.' + code, '107.' + code];
+}
+const c = k.replace(/\D/g, '');
+if (!c) return [];
+return [(aSharePrefix(c) === 'sh' ? '1.' : '0.') + c];
+}
+function parseEmQuote(key, data) {
+if (!data || !Number.isFinite(num(data.f43))) throw new Error('东财行情数据为空');
+const price = num(data.f43) / 100;
+if (!(price > 0)) throw new Error('东财行情无有效现价');
+const market = marketFromKey(key);
+const ts = num(data.f86);
+return {
+key,
+market,
+name: stripTags(String(data.f58 || '')),
+rawCode: String(data.f57 || ''),
+price,
+prevClose: num(data.f60, 0) / 100,
+open: num(data.f46, 0) / 100,
+volume: num(data.f47, 0) * 100,
+time: ts > 0 ? formatQuoteTime((() => {
+const dt = new Date(ts * 1000);
+const p = (n) => String(n).padStart(2, '0');
+return `${dt.getFullYear()}${p(dt.getMonth() + 1)}${p(dt.getDate())}${p(dt.getHours())}${p(dt.getMinutes())}${p(dt.getSeconds())}`;
+})()) : '—',
+change: num(data.f169, 0) / 100,
+changePct: num(data.f170, 0) / 100,
+high: num(data.f44, 0) / 100,
+low: num(data.f45, 0) / 100,
+currency: currencyOf(market),
+source: '东方财富',
+amount: num(data.f48, 0),
+turnover: num(data.f168) != null ? num(data.f168) / 100 : null,
+pe: num(data.f162) != null ? num(data.f162) / 100 : null,
+pb: num(data.f167) != null ? num(data.f167) / 100 : null,
+floatCap: num(data.f117),
+marketCap: num(data.f116),
+};
+}
+async function fetchEmQuoteKey(key) {
+const secids = emKeyToSecids(key);
+let lastErr = null;
+for (const secid of secids) {
+try {
+const params = new URLSearchParams({
+secid,
+fields: 'f43,f44,f45,f46,f47,f48,f57,f58,f60,f86,f116,f117,f162,f167,f168,f169,f170',
+});
+const data = await fetchJSON(`https://push2.eastmoney.com/api/qt/stock/get?${params}`, { timeout: 12000 });
+const quote = parseEmQuote(key, data && data.data);
+if (String(quote.rawCode || '').toUpperCase() === usTencentCode(key).toUpperCase() || !/^us/i.test(key)) return quote;
+lastErr = new Error('美股交易所前缀不匹配');
+} catch (e) {
+lastErr = e;
+}
+}
+throw lastErr || new Error('东财行情不可用');
+}
+async function fetchSinaQuoteKey(key) {
+const lines = await fetchScriptVar(`https://hq.sinajs.cn/list=${encodeURIComponent(key)}`, 'hq_str_' + key, 12000);
+const raw = typeof lines === 'string' ? lines : '';
+if (!raw) throw new Error('新浪行情为空');
+const f = raw.split(',');
+if (f.length < 32) throw new Error('新浪行情格式异常');
+const price = num(f[3]);
+if (!(price > 0)) throw new Error('新浪行情无有效现价');
+const market = marketFromKey(key);
+return {
+key, market, name: stripTags(f[0] || ''), rawCode: key.replace(/^(sh|sz|hk|us)/i, ''),
+price, prevClose: num(f[2], 0), open: num(f[1], 0), volume: num(f[8], 0),
+time: `${f[30] || ''} ${f[31] || ''}`.trim() || '—',
+change: num(f[3], 0) - num(f[2], 0), changePct: f[2] ? ((num(f[3]) - num(f[2])) / num(f[2])) * 100 : 0,
+high: num(f[4], 0), low: num(f[5], 0), currency: currencyOf(market), source: '新浪财经',
+amount: num(f[9], 0),
+};
+}
+async function fetchTencentQuoteKey(key) {
 const ctrl = new AbortController();
 const timer = setTimeout(() => ctrl.abort(), 12000);
 try {
@@ -3323,6 +3505,19 @@ if (!m) m = text.match(/v_[^=]+="([^"]*)"/);
   } finally {
     clearTimeout(timer);
   }
+}
+
+/* 单只行情降级入口：腾讯 → 东财 → 新浪 */
+async function fetchQuoteKey(key) {
+  let lastErr = null;
+  for (const runner of [fetchTencentQuoteKey, fetchEmQuoteKey, fetchSinaQuoteKey]) {
+    try {
+      return await runner(key);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('行情不可用');
 }
 
 async function getQuote(stock) {
@@ -3341,9 +3536,7 @@ async function getQuote(stock) {
   throw lastErr || new Error('未找到该股票的行情');
 }
 
-async function getQuoteBatch(keys) {
-  const list = [...new Set((keys || []).filter(Boolean))];
-  if (!list.length) return new Map();
+async function fetchTencentQuoteBatch(list) {
   const chunks = [];
   for (let i = 0; i < list.length; i += 60) chunks.push(list.slice(i, i + 60));
   const pages = await Promise.all(
@@ -3366,13 +3559,40 @@ try {
 out.push(parseQuoteLine(m[1], m[2]));
 } catch (e) {}
 }
+if (!out.length) throw new Error('腾讯行情返回为空');
 return out;
 } finally {
 clearTimeout(timer);
 }
 })
 );
-return new Map(pages.flat().map((q) => [q.key, q]));
+return pages.flat();
+}
+async function fetchBatchFallback(list) {
+const out = [];
+for (let i = 0; i < list.length; i += 6) {
+const slice = list.slice(i, i + 6);
+const results = await Promise.all(
+slice.map(async (key) => {
+try { return await fetchEmQuoteKey(key); } catch (e) {}
+try { return await fetchSinaQuoteKey(key); } catch (e) {}
+return null;
+})
+);
+results.forEach((q) => { if (q) out.push(q); });
+}
+return out;
+}
+async function getQuoteBatch(keys) {
+const list = [...new Set((keys || []).filter(Boolean))];
+if (!list.length) return new Map();
+let quotes = [];
+try {
+quotes = await fetchTencentQuoteBatch(list);
+} catch (e) {
+quotes = await fetchBatchFallback(list);
+}
+return new Map(quotes.map((q) => [q.key, q]));
 }
 const KLINE_PERIODS = ['day', 'week', 'month', '60m', '15m', '5m'];
 const INTRADAY_PERIODS = ['60m', '15m', '5m'];
@@ -6835,9 +7055,9 @@ netInflow: num(r.f62),
 function fetchRankBoard(kind, sort, size = HOTLIST_SIZE, force = false) {
 const n = clamp(Math.round(Number(size) || HOTLIST_SIZE), 5, 30);
 return cached(`hotlist:${kind}:${n}`, HOTLIST_TTL, async () => {
-const rows = await fetchSinaRank('hs_a', sort, n);
-return rows
-.map((r) => normalizeHotlistRow(sinaRankToEm(r)))
+const result = await fetchBoardRows('a', 'hs_a', sort, n);
+return result.rows
+.map((r) => normalizeHotlistRow(r))
 .filter((s) => s && Number.isFinite(s.price))
 .slice(0, n);
 }, force);
@@ -7079,9 +7299,9 @@ amount: num(r.f6),
 function getEtfBoard(size = ETF_BOARD_SIZE, scope = 'board', force = false) {
 const n = clamp(Math.round(Number(size) || ETF_BOARD_SIZE), 5, 100);
 return cached(`etf-${scope}:${n}`, ETF_BOARD_TTL, async () => {
-const rows = await fetchSinaRank('etf_hq_fund', 'amount', n);
-return rows
-.map((r) => normalizeEtfRow(sinaRankToEm(r)))
+const result = await fetchBoardRows('etf', 'etf_hq_fund', 'amount', n);
+return result.rows
+.map((r) => normalizeEtfRow(r))
 .filter((s) => s && Number.isFinite(s.price))
 .slice(0, n);
 }, force);
@@ -7368,7 +7588,6 @@ stopped,
 'use strict';
 const CRYPTO_API = {
 binance: 'https://data-api.binance.vision/api/v3',
-coinlore: 'https://api.coinlore.net/api',
 gate: 'https://api.gateio.ws/api/v4',
 fng: 'https://api.alternative.me/fng/',
 llama: 'https://api.llama.fi',
@@ -7427,9 +7646,9 @@ terms: ['ma', 'macd', 'rsi'],
 },
 {
 key: 'liquidity', name: '流动性与规模', short: '流动', weight: 20, icon: 'layers',
-plain: '成交额和市值越大，买卖越不容易滑点，也越难被少量资金操纵。',
-detail: '24 小时成交额 50% + 换手率 30% + 市值排名 20%。小市值币种即使短期涨得好，进出成本也可能吃掉收益。',
-terms: ['turnover', 'etfScale'],
+plain: '成交额越大、全市场成交排名越靠前，买卖越不容易滑点，也越难被少量资金操纵。',
+detail: '24 小时成交额 50% + 全市场成交额排名 50%。成交额小的币种即使短期涨得好，进出成本也可能吃掉收益。数据来源 Binance，不含市值口径。',
+terms: ['etfScale'],
 },
 {
 key: 'volatility', name: '波动与回撤', short: '波动', weight: 20, icon: 'activity',
@@ -7440,7 +7659,7 @@ terms: ['volatility', 'maxDrawdown'],
 {
 key: 'derivatives', name: '合约与杠杆', short: '合约', weight: 20, icon: 'pulse',
 plain: '看合约市场的杠杆挤不挤：费率极端、持仓过高都意味着踩踏风险。',
-detail: '资金费率 45% + 持仓量/市值 30% + 期现基差 25%，数据来自 Gate，仅覆盖有 U 本位合约的币种。',
+detail: '资金费率 45% + 持仓量/24h成交额 30% + 期现基差 25%，数据来自 Gate，仅覆盖有 U 本位合约的币种。',
 terms: ['fundingRate', 'openInterest'],
 },
 {
@@ -7653,34 +7872,39 @@ source: 'Binance',
 function getCryptoBtcKline() {
 return getCryptoKline(normalizeCoinStock({ symbol: 'BTC' }), 'day');
 }
-function normalizeCoinloreRow(r) {
+const CRYPTO_LEVERAGED = /(?:UP|DOWN|BULL|BEAR)USDT$/;
+function normalizeBinanceTicker(r, rank = null) {
 if (!r) return null;
-const symbol = String(r.symbol || '').trim().toUpperCase();
-if (!symbol) return null;
+const pair = String(r.symbol || '').trim().toUpperCase();
+if (!pair.endsWith('USDT') || CRYPTO_LEVERAGED.test(pair)) return null;
+const symbol = pair.slice(0, -4);
+if (!symbol || CRYPTO_STABLES.has(symbol)) return null;
+const price = num(r.lastPrice);
+if (!Number.isFinite(price) || price <= 0) return null;
 return {
-id: r.id,
 symbol,
-name: String(r.name || symbol),
-rank: num(r.rank),
-price: num(r.price_usd),
-change1h: num(r.percent_change_1h),
-change24h: num(r.percent_change_24h),
-change7d: num(r.percent_change_7d),
-marketCap: num(r.market_cap_usd),
-volume24: num(r.volume24),
-circulating: num(r.csupply),
-totalSupply: num(r.tsupply),
-maxSupply: num(r.msupply),
+name: CRYPTO_NAMES[symbol] || symbol,
+rank: Number.isFinite(rank) ? rank : null,     
+price,
+change24h: num(r.priceChangePercent),
+volume24: num(r.quoteVolume),                   
+quoteVolume: num(r.quoteVolume),
+marketCap: null,                                
+circulating: null,
+totalSupply: null,
+maxSupply: null,
 };
 }
 function getCryptoTop100(force = false) {
-return cached('crypto:coinlore:top100', CRYPTO_TTL.meta, async () => {
-const data = await fetchJSON(`${CRYPTO_API.coinlore}/tickers/?start=0&limit=100`, { timeout: 12000 });
-const rows = data && Array.isArray(data.data) ? data.data : [];
-return rows
-.map(normalizeCoinloreRow)
+return cached('crypto:binance:tickers', CRYPTO_TTL.meta, async () => {
+const data = await fetchJSON(`${CRYPTO_API.binance}/ticker/24hr`, { timeout: 20000 });
+const list = (Array.isArray(data) ? data : [])
+.map((r) => normalizeBinanceTicker(r))
 .filter(Boolean)
-.sort((a, b) => (a.rank || 999) - (b.rank || 999));
+.sort((a, b) => (b.volume24 || 0) - (a.volume24 || 0))
+.slice(0, 100);
+if (!list.length) throw new Error('Binance 榜单数据为空');
+return list.map((r, i) => ({ ...r, rank: i + 1 }));
 }, force);
 }
 function getCryptoMeta(symbol) {
@@ -7692,7 +7916,7 @@ return getCryptoTop100()
 function cryptoBoardRows(rows, size = 10) {
 return (Array.isArray(rows) ? rows : [])
 .filter((r) => r && r.symbol && !CRYPTO_STABLES.has(r.symbol) && Number.isFinite(r.price))
-.sort((a, b) => (a.rank || 999) - (b.rank || 999))
+.sort((a, b) => (b.volume24 || 0) - (a.volume24 || 0))
 .slice(0, size)
 .map((r) => ({
 ...normalizeCoinStock({ symbol: r.symbol, name: CRYPTO_NAMES[r.symbol] || r.name }),
@@ -7870,34 +8094,24 @@ const volume = num(quote && (quote.amount ?? quote.quoteVolume));
 if (!Number.isFinite(volume)) {
 return { available: false, note: '24h 成交额数据缺失', reasons: [] };
 }
-const cap = num(meta && meta.marketCap);
-const rank = num(meta && meta.rank);
-const turnover = Number.isFinite(cap) && cap > 0 ? (volume / cap) * 100 : null;
+const rank = num(meta && (meta.rank ?? meta.volumeRank));
 const volS = band(volume, [
 [5e9, 98], [1e9, 92], [3e8, 84], [1e8, 76], [3e7, 64], [1e7, 52], [3e6, 38], [5e5, 24],
 ], 12);
-const turnS = cryptoTurnoverScore(turnover);
 const rankS = Number.isFinite(rank)
-? rank <= 10 ? 95 : rank <= 30 ? 84 : rank <= 50 ? 74 : rank <= 100 ? 62 : 50
+? rank <= 10 ? 98 : rank <= 30 ? 88 : rank <= 50 ? 78 : rank <= 100 ? 66 : 52
 : null;
-let sum = 0;
-let w = 0;
-if (volS !== null) { sum += volS * 0.5; w += 0.5; }
-if (turnS !== null) { sum += turnS * 0.3; w += 0.3; }
-if (rankS !== null) { sum += rankS * 0.2; w += 0.2; }
+let sum = volS * 0.5;
+let w = 0.5;
+if (rankS !== null) { sum += rankS * 0.5; w += 0.5; }
 const reasons = [`24h 成交额约 ${fmtUsdCompact(volume)}，成交额分 ${volS}。`];
-if (turnover !== null) {
-reasons.push(`换手率（24h 成交额 ÷ 市值）约 ${turnover.toFixed(2)}%，换手分 ${turnS}；1%–15% 为健康活跃区，>50% 多为投机换手。`);
-} else {
-reasons.push('市值数据缺失，换手率子项未计入。');
-}
-if (rankS !== null) reasons.push(`CoinLore 市值排名第 ${rank}，排名分 ${rankS}。`);
-else reasons.push('市值排名数据缺失，排名子项未计入。');
-reasons.push('子项权重：成交额 50% / 换手率 30% / 市值排名 20%。');
+if (rankS !== null) reasons.push(`全市场 24h 成交额排名第 ${rank}，排名分 ${rankS}。`);
+else reasons.push('成交额排名数据缺失，排名子项未计入，仅按成交额绝对规模计分。');
+reasons.push(rankS !== null ? '子项权重：成交额 50% / 成交额排名 50%。' : '子项权重：成交额 100%（排名缺失）。');
 return {
 available: true,
 score: Math.round(w > 0 ? sum / w : 50),
-note: `24h ${fmtUsdCompact(volume)}${turnover !== null ? ` · 换手 ${turnover.toFixed(2)}%` : ''}${Number.isFinite(rank) ? ` · #${rank}` : ''}`,
+note: `24h ${fmtUsdCompact(volume)}${Number.isFinite(rank) ? ` · 成交排名第 ${rank}` : ''}`,
 reasons,
 };
 }
@@ -7934,14 +8148,15 @@ Number.isFinite(m.atrPct)
 ],
 };
 }
-function scoreCryptoDerivatives(derivatives, meta) {
+function scoreCryptoDerivatives(derivatives, meta, quote) {
 const d = derivatives;
 if (!d || !Number.isFinite(d.funding)) {
 return { available: false, note: '暂无 U 本位合约数据', reasons: [] };
 }
 const fundS = cryptoFundingScore(d.funding);
-const cap = num(meta && meta.marketCap);
-const ratio = Number.isFinite(d.oiUsd) && Number.isFinite(cap) && cap > 0 ? (d.oiUsd / cap) * 100 : null;
+const turnover = num(quote && (quote.amount ?? quote.quoteVolume));
+const base = Number.isFinite(turnover) && turnover > 0 ? turnover : num(meta && meta.marketCap);
+const ratio = Number.isFinite(d.oiUsd) && Number.isFinite(base) && base > 0 ? (d.oiUsd / base) * 100 : null;
 const oiS = Number.isFinite(ratio)
 ? band(ratio, [[25, 30], [15, 42], [8, 56], [4, 72], [1.5, 84], [0.5, 70]], 55)
 : null;
@@ -7955,20 +8170,20 @@ const reasons = [
 `当前 8h 资金费率 ${(d.funding * 100).toFixed(4)}%，费率分 ${fundS}；极端正费率代表多头拥挤，负费率代表空头拥挤（逆向情绪小幅加分）。`,
 ];
 if (Number.isFinite(ratio)) {
-reasons.push(`持仓量约 ${fmtUsdCompact(d.oiUsd)}，占市值 ${ratio.toFixed(2)}%，杠杆分 ${oiS}；1%–5% 相对健康，>15% 需警惕高杠杆清算风险。`);
+reasons.push(`持仓量约 ${fmtUsdCompact(d.oiUsd)}，占 24h 成交额 ${ratio.toFixed(2)}%，杠杆分 ${oiS}；比例越高，价格对强制平仓越敏感。`);
 } else {
-reasons.push('市值或持仓量数据缺失，持仓量占市值子项未计入。');
+reasons.push('成交额或持仓量数据缺失，持仓量占比子项未计入。');
 }
 if (Number.isFinite(d.basisPct)) {
 reasons.push(`标记价 ${fmtPrice(d.mark, 2)} / 指数价 ${fmtPrice(d.index, 2)}，基差 ${d.basisPct.toFixed(3)}%，基差分 ${basisS}。`);
 } else {
 reasons.push('基差数据缺失，基差子项未计入。');
 }
-reasons.push('子项权重：资金费率 45% / 持仓量÷市值 30% / 期现基差 25%。合约数据来自 Gate，仅覆盖有 U 本位合约的币种。');
+reasons.push('子项权重：资金费率 45% / 持仓量÷24h成交额 30% / 期现基差 25%。合约数据来自 Gate，仅覆盖有 U 本位合约的币种。');
 return {
 available: true,
 score: Math.round(w > 0 ? sum / w : 50),
-note: `费率 ${(d.funding * 100).toFixed(4)}%${Number.isFinite(ratio) ? ` · OI/市值 ${ratio.toFixed(1)}%` : ''}`,
+note: `费率 ${(d.funding * 100).toFixed(4)}%${Number.isFinite(ratio) ? ` · OI/成交 ${ratio.toFixed(1)}%` : ''}`,
 reasons,
 };
 }
@@ -8016,7 +8231,7 @@ const results = {
 trend: scoreCryptoTrend(kline, btcKline),
 liquidity: scoreCryptoLiquidity(quote, meta),
 volatility: scoreCryptoVolatility(kline),
-derivatives: scoreCryptoDerivatives(derivatives, meta),
+derivatives: scoreCryptoDerivatives(derivatives, meta, quote),
 sentiment: scoreCryptoSentiment(fng, chainTvl),
 };
 const dims = CRYPTO_DIM_META.map((m) => {
@@ -8888,6 +9103,87 @@ desc: '近一年前复权走势、均线趋势、区间涨跌与回撤，叠加�
 tags: ['前复权 K 线', '技术指标', '新闻情绪'],
 },
 ];
+const BOARD_SOURCE_META = {
+hot: { label: '榜单来源', scope: 'a', sort: 'amount', chain: ['东方财富', '新浪财经'] },
+inflow: { label: '榜单来源', scope: 'a', sort: 'changepercent', chain: ['东方财富', '新浪财经'] },
+limit: { label: '榜单来源', fixed: '东方财富涨停池', chain: [] },
+etf: { label: '榜单来源', scope: 'etf', sort: 'amount', chain: ['东方财富', '新浪财经'] },
+crypto: { label: '行情来源', fixed: 'Binance', chain: [] },
+commodity: { label: '行情来源', fixed: '腾讯财经', chain: [] },
+};
+function boardSourceOf(kind) {
+const meta = BOARD_SOURCE_META[kind];
+if (!meta) return '';
+return meta.fixed || recallBoardSource(meta.scope, meta.sort) || meta.chain[0] || '待获取';
+}
+function boardSourceHTML(kind, id = '') {
+const meta = BOARD_SOURCE_META[kind];
+if (!meta) return '';
+const html = sourceBadgeHTML(meta.label, boardSourceOf(kind), meta.chain);
+return id ? `<span id="${id}" class="board-source-slot">${html}</span>` : html;
+}
+function setBoardSource(kind, source) {
+const id = { hot: 'hotBoardSource', inflow: 'inflowBoardSource', limit: 'limitBoardSource', etf: 'etfBoardSource', crypto: 'cryptoBoardSource', commodity: 'commodityBoardSource' }[kind];
+const slot = id && $(id.startsWith('#') ? id : '#' + id);
+if (!slot) return;
+slot.innerHTML = sourceBadgeHTML(BOARD_SOURCE_META[kind].label, source || boardSourceOf(kind), BOARD_SOURCE_META[kind].chain);
+}
+const HOME_SOURCE_GROUPS = [
+{ title: '搜索与行情', items: [
+['搜索联想', '腾讯财经', '腾讯 SmartBox；加密 / 商品使用内置品种库'],
+['股票 / ETF 行情', '腾讯财经', '腾讯财经 → 东方财富 → 新浪财经'],
+['加密行情', 'Binance', 'Binance 公开数据镜像'],
+['商品行情', '腾讯财经', '腾讯财经外盘期货报价'],
+] },
+{ title: '榜单与热点', items: [
+['成交 / 涨幅榜', '东方财富', '东方财富 → 新浪财经'],
+['涨停板', '东方财富涨停池', '非交易日向前回退最多 7 天'],
+['行业 ETF 榜', '东方财富', '东方财富 → 新浪财经'],
+['加密成交额榜', 'Binance', '24h 成交额排名，排除稳定币与杠杆币'],
+] },
+{ title: '研判数据', items: [
+['K 线（A 股 / ETF）', '腾讯财经', '腾讯前复权 → 腾讯不复权 → 新浪日线兜底'],
+['K 线（港美股）', '腾讯财经', '港美股无新浪日线兜底'],
+['K 线（加密 / 商品）', 'Binance / 新浪财经', '加密走 Binance；商品期货走新浪日线'],
+['个股研报', '东方财富', 'A 股东方财富；港美股 Finnhub + FMP'],
+['财务与基本面', '东方财富 F10', 'A 股东财 F10 / 数据中心；港股 HSF10；美股 F10 年报'],
+['新闻舆情', '东方财富资讯', '具体媒体见每条新闻署名'],
+['同业对照', '东方财富数据中心', '港股部分指标来自港股 F10'],
+] },
+{ title: '加密与本地计算', items: [
+['合约数据', 'Gate', 'USDT 永续合约资金费率与持仓量'],
+['恐慌贪婪指数', 'alternative.me', '逆向情绪参考'],
+['主链 TVL', 'DefiLlama', '仅映射具备独立主链的资产'],
+['技术指标 / 评分', '本地计算', '基于已获取 K 线与财务数据，无额外网络请求'],
+] },
+];
+function homeSourceDirectoryHTML() {
+return `<section class="card source-directory" aria-labelledby="sourceDirectoryTitle">
+    <div class="source-directory-head">
+      <div>
+        <div class="section-kicker">数据溯源</div>
+        <h3 id="sourceDirectoryTitle">每个数字来自哪里</h3>
+      </div>
+      <p>所有数据均来自公开接口；每张卡片也会标注本次实际命中的来源。主源不可用时自动降级，来源标签同步切换。</p>
+    </div>
+    <div class="source-directory-grid">
+      ${HOME_SOURCE_GROUPS.map(
+        (g) => `<div class="source-directory-group">
+          <h4>${esc(g.title)}</h4>
+          ${g.items
+            .map(
+              ([label, source, detail]) => `<div class="source-directory-row">
+                <span class="sdr-label">${esc(label)}</span>
+                ${sourceBadgeHTML('', source)}
+                <small>${esc(detail)}</small>
+              </div>`
+            )
+            .join('')}
+        </div>`
+      ).join('')}
+    </div>
+  </section>`;
+}
 function stockDataset(stock) {
 return [
 `data-market="${esc(stock.market)}"`,
@@ -8977,14 +9273,17 @@ return `
       <div class="hot-row" id="hotRow">
         <span class="hot-label">热门</span>
         ${HOT_STOCKS.map((s) => stockButton(s, 'hot-chip')).join('')}
+        <span class="hot-source">${sourceBadgeHTML('行情', '腾讯财经', ['东方财富', '新浪财经'])}</span>
       </div>
       <div class="hot-row crypto-hot-row" id="cryptoHotRow">
         <span class="hot-label">加密</span>
         ${CRYPTO_HOT.map((sym) => cryptoChipHTML(sym)).join('')}
+        <span class="hot-source">${sourceBadgeHTML('行情', 'Binance')}</span>
       </div>
       <div class="hot-row commodity-hot-row" id="commodityHotRow">
         <span class="hot-label">商品</span>
         ${COMMODITY_LIST.map((c) => commodityChipHTML(c.key)).join('')}
+        <span class="hot-source">${sourceBadgeHTML('行情', '腾讯财经')}</span>
       </div>
       ${
         recent.length
@@ -9021,6 +9320,7 @@ return `
             <div class="board-head-main">
               <h3>成交热门 TOP 10</h3>
               <span>沪深 A 股 · 按当日成交额</span>
+              ${boardSourceHTML('hot', 'hotBoardSource')}
             </div>
             <div class="board-update">
               <span class="board-time" id="hotBoardTime">更新中…</span>
@@ -9035,6 +9335,7 @@ return `
             <div class="board-head-main">
               <h3>今日涨幅 TOP 10</h3>
               <span>沪深 A 股 · 按当日涨跌幅</span>
+              ${boardSourceHTML('inflow', 'inflowBoardSource')}
             </div>
             <div class="board-update">
               <span class="board-time" id="inflowBoardTime">更新中…</span>
@@ -9049,6 +9350,7 @@ return `
             <div class="board-head-main">
               <h3>涨停板 TOP 10</h3>
               <span>沪深 A 股 · 按连板数与封单额</span>
+              ${boardSourceHTML('limit', 'limitBoardSource')}
             </div>
             <div class="board-update">
               <span class="board-time" id="limitBoardTime">更新中…</span>
@@ -9073,6 +9375,7 @@ return `
             <div class="board-head-main">
               <h3>行业 ETF 热门榜</h3>
               <span>沪深场内基金 · 按成交额 · 同行业仅保留最大</span>
+              ${boardSourceHTML('etf', 'etfBoardSource')}
             </div>
             <div class="board-update">
               <span class="board-time" id="etfBoardTime">更新中…</span>
@@ -9088,15 +9391,16 @@ return `
       <div class="boards-head">
         <div class="section-kicker">加密资产</div>
         <h2 id="cryptoBoardTitle">加密热门 TOP 10</h2>
-        <p>按市值排名的加密资产（已排除稳定币）。点击进入独立研判页：趋势 / 流动 / 波动 / 合约 / 情绪五维评分。7×24 连续交易、无涨跌幅限制，仅作公开数据研究。</p>
+        <p>按 24h 成交额排名的加密资产（已排除稳定币与杠杆币）。点击进入独立研判页：趋势 / 流动 / 波动 / 合约 / 情绪五维评分。7×24 连续交易、无涨跌幅限制，仅作公开数据研究。</p>
       </div>
       <div class="boards-grid">
         <article class="card board-card" id="cryptoBoardCard">
           <div class="board-card-head">
             <span class="board-ico crypto">${ico('spark', 'lg')}</span>
             <div class="board-head-main">
-              <h3>加密市值 TOP 10</h3>
-              <span>Binance 行情 · CoinLore 市值排名 · USD 计价</span>
+              <h3>加密成交额 TOP 10</h3>
+              <span>Binance 行情 · 24h 成交额排名 · USD 计价</span>
+              ${boardSourceHTML('crypto', 'cryptoBoardSource')}
             </div>
             <div class="board-update">
               <span class="board-time" id="cryptoBoardTime">更新中…</span>
@@ -9109,6 +9413,8 @@ return `
     </section>
 
     ${commodityBoardHTML()}
+
+    ${homeSourceDirectoryHTML()}
 
     <section class="features" aria-labelledby="featureTitle">
       <div class="features-head">
@@ -9132,7 +9438,7 @@ return `
         <div class="coverage-row">${ico('check', 'sm')}<span><strong>A 股 · 全功能</strong>：行情 / K 线 / 个股与行业研报 / 财务成长 / 同业双榜 / 新闻舆情。</span></div>
         <div class="coverage-row warn">${ico('info', 'sm')}<span><strong>港股 · 简版</strong>：行情 / K 线 / 财务指标 / 同业标签 / 新闻舆情；研报区显示暂无免费中文源。</span></div>
         <div class="coverage-row warn">${ico('info', 'sm')}<span><strong>美股 · 简版</strong>：行情 / K 线 / 同业标签 / 新闻舆情；盈利成长与中文研报暂缺，评分按可用维度折算。</span></div>
-        <div class="coverage-row">${ico('spark', 'sm')}<span><strong>加密货币 · 独立口径</strong>：行情 / K 线 / 市值排名 / 合约资金费率与持仓 / 恐慌贪婪指数 / 主链 TVL；无财报与机构研报，评分不与其他市场直接比较。</span></div>
+        <div class="coverage-row">${ico('spark', 'sm')}<span><strong>加密货币 · 独立口径</strong>：行情 / K 线 / 24h 成交额排名 / 合约资金费率与持仓 / 恐慌贪婪指数 / 主链 TVL；无财报、机构研报与市值数据，评分不与其他市场直接比较。</span></div>
         <div class="coverage-row">${ico('pulse', 'sm')}<span><strong>大宗商品 · 轻量版</strong>：6 个核心品种的行情、日/周/月与分钟 K 线、五维技术研判；期货连续合约与现货存在基差，不做综合评分、库存与持仓。</span></div>
         <div class="coverage-row">${ico('shield', 'sm')}<span><strong>可解释性</strong>：每个维度展示得分、权重、数据覆盖与理由；数据不足时直接标注「不可用」。</span></div>
       </div>
@@ -9242,6 +9548,7 @@ if (!body.isConnected) return;
 if (!rows.length) throw new Error('empty');
 body.innerHTML = rows.map((s, i) => boardRowHTML(s, i, kind)).join('');
 body.dataset.loaded = '1';
+setBoardSource(kind, recallBoardSource('a', kind === 'inflow' ? 'changepercent' : 'amount'));
 setBoardStatus(kind, 'ok', Date.now());
 } catch (e) {
 if (!body.isConnected) return;
@@ -9262,6 +9569,7 @@ if (!body.isConnected) return;
 if (!result || !result.list.length) throw new Error('empty');
 body.innerHTML = result.list.map((s, i) => boardRowHTML(s, i, 'limitup')).join('');
 body.dataset.loaded = '1';
+setBoardSource('limit', '东方财富涨停池');
 setBoardStatus('limit', 'ok', Date.now());
 const timeEl = $(BOARD_UI.limit.time);
 if (timeEl && result.date) {
@@ -9315,6 +9623,7 @@ if (!body.isConnected) return;
 if (!rows.length) throw new Error('empty');
 body.innerHTML = rows.map((s, i) => etfRowHTML(s, i)).join('');
 body.dataset.loaded = '1';
+setBoardSource('etf', recallBoardSource('etf', 'amount'));
 setBoardStatus('etf', 'ok', Date.now());
 } catch (e) {
 if (!body.isConnected) return;
@@ -9335,7 +9644,7 @@ return `
         <b>${fmtCryptoPrice(stock.price)}</b>
         <small class="${chgCls}">${fmtPct(stock.changePct)}</small>
       </span>
-      <span class="br-metric">${esc(fmtUsdCompact(stock.marketCap))}</span>
+      <span class="br-metric">${esc(fmtUsdCompact(stock.amount))}</span>
     </button>`;
 }
 async function loadCryptoBoard(force = false) {
@@ -9348,6 +9657,7 @@ if (!body.isConnected) return;
 if (!rows.length) throw new Error('empty');
 body.innerHTML = rows.map((s, i) => cryptoRowHTML(s, i)).join('');
 body.dataset.loaded = '1';
+setBoardSource('crypto', 'Binance');
 setBoardStatus('crypto', 'ok', Date.now());
 } catch (e) {
 if (!body.isConnected) return;
@@ -9444,7 +9754,7 @@ items
       <span class="sug-pinyin">${esc(item.pinyin || '')}</span>
     </button>`)
 .join('') +
-`<div class="sug-hint"><span>↑ ↓ 选择 · Enter 打开</span><span>行情来自腾讯财经 / Binance</span></div>`);
+`<div class="sug-hint"><span>↑ ↓ 选择 · Enter 打开</span><span>联想 腾讯财经 · 行情 腾讯 / 东财 / 新浪 · 加密 Binance</span></div>`);
 }
 function renderSuggestions(items, query) {
 const box = $('#suggestions');
@@ -9632,7 +9942,11 @@ const html = `<header class="stock-head">
         <span class="mini-sep"></span>
         <span>${marketLabel(stock.market)} · ${esc(quote.currency)}</span>
         <span class="mini-sep"></span>
-        <span class="source-note" style="margin:0">行情来自腾讯财经 · ${esc(quote.time)}</span>
+        <span class="source-note" style="margin:0">${sourceBadgeHTML(
+          '行情',
+          quote.source || '腾讯财经',
+          ['腾讯财经', '东方财富', '新浪财经']
+        )} · ${esc(quote.time)}</span>
       </div>
       <div class="data-status" id="dataStatus">
         ${statusPill('reports', 'loading', '研报 加载中')}
@@ -9875,7 +10189,7 @@ return `<article class="card chart-card">
         <span class="kline-legend" aria-hidden="true"><i class="ma20"></i>MA20<i class="ma60"></i>MA60</span>
         <span class="kline-meta" data-role="kline-range">${esc(fmtDate(first.date, intraday))} — ${esc(fmtDate(last.date, intraday))} · ${pts.length} 根</span>
         <span class="kline-meta">${adjusted ? '前复权 · ' : ''}${periodLabel}${isCoin ? ' · UTC' : ''}</span>
-        ${/兜底/.test(String(kline.source || '')) ? `<span class="kline-note">数据源：${esc(kline.source)}</span>` : ''}</div>
+        ${sourceBadgeHTML('K 线', kline.source || '—', isCommodity ? [] : ['腾讯财经', '新浪财经'])}</div>
       ${chartSubControls(pts.length, hasVolume)}
       ${anchors ? '<span class="kline-note">目标价为研报发布口径，前复权 K 线在最新交易日与实际价格基本一致</span>' : ''}
       ${chartBody}
@@ -9969,10 +10283,11 @@ return `<div class="report-item" data-search="${esc(
     </div>
   </div>`;
 }
-function reportsTools(count) {
+function reportsTools(count, market = 'A') {
+const source = market === 'A' ? '东方财富研报中心' : 'Finnhub / FMP';
 return `<span class="badge">${count} 篇</span>
     <input class="filter-input" type="search" placeholder="筛选标题 / 机构" data-filter-target="reportsBody" aria-label="筛选研报">
-    <span class="source-note">东方财富研报</span>`;
+    ${sourceBadgeHTML('研报', source)}`;
 }
 function renderStockReports(data, market) {
 const body = $('#reportsBody');
@@ -10080,8 +10395,8 @@ const section = $('#reports');
 const head = section && section.querySelector('.section-head');
 if (head) {
 const tools = head.querySelector('.section-tools');
-if (tools) tools.innerHTML = reportsTools(data.list.length);
-else head.insertAdjacentHTML('beforeend', `<div class="section-tools">${reportsTools(data.list.length)}</div>`);
+if (tools) tools.innerHTML = reportsTools(data.list.length, market);
+else head.insertAdjacentHTML('beforeend', `<div class="section-tools">${reportsTools(data.list.length, market)}</div>`);
 }
 body.innerHTML = `<div class="report-list">${data.list.slice(0, 20).map((r) => reportItemHTML(r)).join('')}</div>
     <div class="source-note" style="margin-top:10px">共 ${data.list.length} 篇 · 数据来自东方财富研报中心 · 点击标题或 PDF 查看原文${
@@ -10117,7 +10432,7 @@ if (desc) desc.textContent = note;
 const tools = head.querySelector('.section-tools');
 const toolsHTML = `<span class="badge">${industry.list.length} 篇</span>
       <input class="filter-input" type="search" placeholder="筛选标题 / 机构" data-filter-target="industryBody" aria-label="筛选行业研报">
-      <span class="source-note">东方财富行业研报</span>`;
+      ${sourceBadgeHTML('行业研报', '东方财富')}`;
 if (tools) tools.innerHTML = toolsHTML;
 else head.insertAdjacentHTML('beforeend', `<div class="section-tools">${toolsHTML}</div>`);
 }
@@ -10200,7 +10515,9 @@ body.innerHTML = `<div class="peer-columns">
       <div class="peer-foot"><span>${peers.profit.length ? profitNote : '利润数据暂不可用'}</span><span>${reportNote}</span></div>
     </div>
   </div>
-  <div class="source-note" style="margin-top:10px">${esc(note)} · 已剔除本股 · 点击公司名可查看完整分析</div>`;
+  <div class="source-note" style="margin-top:10px">${sourceBadgeHTML('同业', source)}<span class="dot"></span>${esc(
+    note
+  )} · 已剔除本股 · 点击公司名可查看完整分析</div>`;
 const count = new Set([...peers.cap, ...peers.profit].map((p) => `${p.market}_${p.code}`)).size;
 updateStatus('peers', 'ok', `同业 ${count} 家`);
 }
@@ -10273,6 +10590,7 @@ body.innerHTML = `<div class="card financial-card">
         <div class="fin-period">${esc(periodLabel)} <span>· ${esc(f.reportDate || '')}</span></div>
       </div>
       <span class="badge">${f10Label} · ${esc(currency)}</span>
+      ${sourceBadgeHTML('财务', f.source || '东方财富 F10')}
     </div>
     <div class="fin-grid">
       <div class="fin-item"><label>营业收入</label><strong>${finMoney(f.revenue, currency)}</strong>${
@@ -10435,10 +10753,10 @@ body.innerHTML = `<div class="news-grid">
         .join('')}
     </div>
   </div>
-  <div class="source-note" style="margin-top:10px">新闻来自东方财富资讯搜索 · 展示最新 ${Math.min(
-    s.total,
-    15
-  )} 条 · ${marketLabel(market)}关键词匹配</div>`;
+  <div class="source-note" style="margin-top:10px">${sourceBadgeHTML(
+    '新闻',
+    '东方财富资讯搜索'
+  )}<span class="dot"></span>展示最新 ${Math.min(s.total, 15)} 条 · ${marketLabel(market)}关键词匹配</div>`;
 updateStatus('news', 'ok', `舆情 ${s.total} 条`);
 }
 function updateFilter(input) {
@@ -10637,7 +10955,13 @@ return `${techConsensusCard(result)}
       </article>
     </div>
     <div class="tech-dim-grid">${result.dims.map(techDimCard).join('')}</div>
-    <div class="source-note" style="margin-top:12px">计算口径：MA(5/10/20/60) · MACD(12,26,9) · RSI(6,12) · KDJ(9,3,3) · BOLL(20,2) · OBV · 量比(5/20)。全部基于${isCommodity ? '商品连续合约日 K' : '前复权日 K'}本地计算，无额外网络请求。</div>`;
+    <div class="source-note" style="margin-top:12px">${sourceBadgeHTML(
+      '技术指标',
+      '本地计算',
+      isCommodity ? [] : ['腾讯财经 K 线', '新浪财经 K 线兜底']
+    )}<span class="dot"></span>计算口径：MA(5/10/20/60) · MACD(12,26,9) · RSI(6,12) · KDJ(9,3,3) · BOLL(20,2) · OBV · 量比(5/20)。基于${
+      isCommodity ? '商品连续合约日 K' : '已获取的 K 线'
+    }计算，无额外网络请求。</div>`;
 }
 
 
@@ -10693,7 +11017,8 @@ return `
     </section>
 
     <div class="source-note screener-disclaimer">
-      候选池：东方财富沪深 A 股成交额排行（剔除 ST / 退市）。评分口径与个股研判页一致：研报 26% · 盈利成长 22% · 技术动量 20% · 新闻舆情 17% · 风险调整 15%（缺失维度从权重中剔除）。高分仅代表公开数据在该口径下的相对优势，不构成投资建议。
+      ${sourceBadgeHTML('候选池', '新浪财经', ['东方财富', '新浪财经'])}<span class="dot"></span>沪深 A 股成交额排行（剔除 ST / 退市）；逐只行情按腾讯 → 东财 → 新浪降级。<br>
+      评分口径与个股研判页一致：研报 26% · 盈利成长 22% · 技术动量 20% · 新闻舆情 17% · 风险调整 15%（缺失维度从权重中剔除）。高分仅代表公开数据在该口径下的相对优势，不构成投资建议。
     </div>
     ${glossDetailsHTML(
       ['compositeScore', 'coverage'],
@@ -10915,7 +11240,11 @@ const html = `<header class="stock-head">
         <span class="mini-sep"></span>
         <span>${marketLabel(stock.market)} · ${esc(quote.currency)}</span>
         <span class="mini-sep"></span>
-        <span class="source-note" style="margin:0">行情来自腾讯财经 · ${esc(quote.time)}</span>
+        <span class="source-note" style="margin:0">${sourceBadgeHTML(
+          '行情',
+          quote.source || '腾讯财经',
+          ['腾讯财经', '东方财富', '新浪财经']
+        )} · ${esc(quote.time)}</span>
       </div>
       <div class="data-status" id="dataStatus">
         ${statusPill('industry', 'loading', '行业 加载中')}
@@ -11027,9 +11356,10 @@ const rows = reports
         <p>${esc((r.content || '').slice(0, 90))}</p>
       </article>`)
 .join('');
-body.innerHTML = `<div class="etf-industry-head">
+body.innerHTML = `    <div class="etf-industry-head">
       <span class="badge teal">${esc(result.mapped.name)}</span>
       <span>近 6 个月 ${reports.length} 篇行业研报 · 用于行业景气代理，不代表该 ETF 净值方向</span>
+      ${sourceBadgeHTML('行业研报', '东方财富')}
     </div>
     <div class="etf-report-list">${rows}</div>`;
 hydrateIcons(body);
@@ -11088,7 +11418,11 @@ return `
     </section>
 
     <div class="source-note screener-disclaimer">
-      候选池：东方财富沪深场内基金（b:MK0021）成交额排行。评分口径与 ETF 研判页一致：技术 28% · 规模流动性 22% · 行业景气 20% · 量能换手 15% · 舆情 15%（缺失维度从权重剔除并施加覆盖惩罚）。高分仅代表公开数据在该口径下的相对优势，不构成投资建议。
+      ${sourceBadgeHTML('候选池', '东方财富', [
+        '东方财富',
+        '新浪财经',
+      ])}<span class="dot"></span>沪深场内基金成交额排行；行情按腾讯 → 东财 → 新浪降级。<br>
+      评分口径与 ETF 研判页一致：技术 28% · 规模流动性 22% · 行业景气 20% · 量能换手 15% · 舆情 15%（缺失维度从权重剔除并施加覆盖惩罚）。高分仅代表公开数据在该口径下的相对优势，不构成投资建议。
     </div>
     ${glossDetailsHTML(
       ['compositeScore', 'coverage', 'etfScale', 'industryProsperity'],
@@ -11276,7 +11610,7 @@ return `<div class="analysis-wrap" id="analysisWrap">
       <div id="newsBody">${loadingCard('正在检索相关新闻…', 4)}</div>
     </section>
 
-    <p class="analysis-foot crypto-foot">加密行情与 K 线来自 Binance 公开数据镜像，市值与排名来自 CoinLore，合约数据来自 Gate，情绪与链上数据来自 alternative.me 与 DefiLlama。所有数据可能存在延迟、限流或字段缺失，缺失维度直接标注「不可用」并按覆盖率折算。境内虚拟货币相关业务活动属于非法金融活动，本页不提供交易入口，评分不构成任何投资建议。</p>
+    <p class="analysis-foot crypto-foot">加密行情、K 线与成交额排名来自 Binance 公开数据镜像，合约数据来自 Gate，情绪与链上数据来自 alternative.me 与 DefiLlama。行情商不提供市值数据，流动性维度改用 24h 成交额口径，不臆造市值。所有数据可能存在延迟、限流或字段缺失，缺失维度直接标注「不可用」并按覆盖率折算。境内虚拟货币相关业务活动属于非法金融活动，本页不提供交易入口，评分不构成任何投资建议。</p>
   </div>`;
 }
 function cryptoHeaderSkeleton(stock) {
@@ -11298,14 +11632,8 @@ document.title = `${stock.name || stock.code} · 加密研判 · 研值 StockLen
 syncTopbar('analysis');
 }
 function cryptoHeader(stock, quote, meta) {
-const rank = num(meta && meta.rank);
-const cap = num(meta && meta.marketCap);
-const circulating = num(meta && meta.circulating);
-const maxSupply = num(meta && meta.maxSupply);
+const rank = num(meta && (meta.rank ?? meta.volumeRank));
 const chain = CRYPTO_CHAINS[stock.code];
-const supplyText = Number.isFinite(circulating)
-? `${fmtCryptoSupply(circulating)}${Number.isFinite(maxSupply) && maxSupply > 0 ? ` / ${fmtCryptoSupply(maxSupply)}` : ''}`
-: '—';
 return `<header class="stock-head">
     <div class="stock-title">
       <div class="stock-tags">
@@ -11319,7 +11647,11 @@ return `<header class="stock-head">
         <span class="mini-sep"></span>
         <span>${esc(quote.time || '—')}</span>
         <span class="mini-sep"></span>
-        <span class="source-note" style="margin:0">行情来自 Binance 公开数据镜像</span>
+        <span class="source-note" style="margin:0">${sourceBadgeHTML(
+          '行情',
+          quote.source || 'Binance',
+          []
+        )}</span>
       </div>
       <div class="data-status" id="dataStatus">
         ${statusPill('derivatives', 'loading', '合约 加载中')}
@@ -11341,10 +11673,10 @@ return `<header class="stock-head">
     </div>
   </header>
   <div class="metric-strip">
-    ${metricCell('市值排名', Number.isFinite(rank) ? `#${rank}` : '—')}
-    ${metricCell('总市值', fmtUsdCompact(cap))}
+    ${metricCell('成交排名', Number.isFinite(rank) ? `#${rank}` : '—')}
     ${metricCell('24h 成交额', fmtUsdCompact(quote.amount))}
-    ${metricCell('流通量 / 上限', supplyText)}
+    ${metricCell('24h 涨跌额', fmtSigned(quote.change, quote.price < 0.01 ? 8 : quote.price < 1 ? 6 : 2))}
+    ${metricCell('24h 涨跌幅', fmtPct(quote.changePct))}
     ${metricCell('24h 最高', fmtCryptoPrice(quote.high))}
     ${metricCell('24h 最低', fmtCryptoPrice(quote.low))}
   </div>`;
@@ -11413,8 +11745,8 @@ desc: '该币种在 Gate 没有可用的 USDT 永续合约，合约与杠杆维�
 return;
 }
 const d = derivatives;
-const cap = num(meta && meta.marketCap);
-const oiRatio = Number.isFinite(d.oiUsd) && Number.isFinite(cap) && cap > 0 ? (d.oiUsd / cap) * 100 : null;
+const turnover = num(meta && (meta.quoteVolume ?? meta.volume24));
+const oiRatio = Number.isFinite(d.oiUsd) && Number.isFinite(turnover) && turnover > 0 ? (d.oiUsd / turnover) * 100 : null;
 const annual = Number.isFinite(d.funding) ? d.funding * 3 * 365 * 100 : null;
 const fundCls = d.funding > 0.0004 ? 'down' : d.funding < -0.0004 ? 'up' : 'flat';
 updateStatus('derivatives', 'ok', '合约 已获取');
@@ -11422,11 +11754,14 @@ body.innerHTML = `<div class="crypto-stat-grid">
     <div class="crypto-stat"><label>资金费率（8h）</label><strong class="${fundCls}">${Number.isFinite(d.funding) ? (d.funding * 100).toFixed(4) + '%' : '—'}</strong><small>年化约 ${Number.isFinite(annual) ? annual.toFixed(2) + '%' : '—'}</small></div>
     <div class="crypto-stat"><label>标记价格</label><strong>${fmtCryptoPrice(d.mark)}</strong><small>指数价 ${fmtCryptoPrice(d.index)}</small></div>
     <div class="crypto-stat"><label>期现基差</label><strong class="${Math.abs(d.basisPct || 0) > 1 ? 'down' : 'flat'}">${Number.isFinite(d.basisPct) ? d.basisPct.toFixed(3) + '%' : '—'}</strong><small>|标记价−指数价| / 指数价</small></div>
-    <div class="crypto-stat"><label>持仓量（USD）</label><strong>${fmtUsdCompact(d.oiUsd)}</strong><small>占市值 ${oiRatio !== null ? oiRatio.toFixed(2) + '%' : '—'}</small></div>
+    <div class="crypto-stat"><label>持仓量（USD）</label><strong>${fmtUsdCompact(d.oiUsd)}</strong><small>占 24h 成交额 ${oiRatio !== null ? oiRatio.toFixed(2) + '%' : '—'}</small></div>
     <div class="crypto-stat"><label>24h 合约成交额</label><strong>${fmtUsdCompact(d.volume24)}</strong><small>${esc(d.contract || '')}</small></div>
-    <div class="crypto-stat"><label>杠杆风险</label><strong class="${oiRatio !== null && oiRatio > 15 ? 'down' : 'flat'}">${oiRatio !== null ? (oiRatio > 15 ? '偏高' : oiRatio > 5 ? '中等' : '温和') : '—'}</strong><small>持仓量 / 市值 &gt;15% 视为高杠杆</small></div>
+    <div class="crypto-stat"><label>杠杆风险</label><strong class="${oiRatio !== null && oiRatio > 15 ? 'down' : 'flat'}">${oiRatio !== null ? (oiRatio > 15 ? '偏高' : oiRatio > 5 ? '中等' : '温和') : '—'}</strong><small>持仓量 / 24h 成交额 &gt;15% 视为高杠杆</small></div>
   </div>
-  <p class="inline-note">资金费率为正表示多头向空头付费，极端正值往往意味着多头拥挤；为负则相反。持仓量高、基差大时，价格对强制平仓更敏感。合约数据来自 Gate 公开接口，仅作风险参考。</p>`;
+  <p class="inline-note">${sourceBadgeHTML(
+    '合约',
+    d.source || 'Gate'
+  )}资金费率为正表示多头向空头付费，极端正值往往意味着多头拥挤；为负则相反。持仓量高、基差大时，价格对强制平仓更敏感。合约数据仅作风险参考。</p>`;
 hydrateIcons(body);
 }
 function fngLabel(raw) {
@@ -11446,7 +11781,10 @@ const fngCard = fng && Number.isFinite(fng.current)
         <div class="card-kicker">${ico('activity')}恐慌贪婪指数 · 逆向参考</div>
         <div class="crypto-fng-main"><strong class="${fng.current <= 25 ? 'up' : fng.current >= 75 ? 'down' : 'flat'}">${Math.round(fng.current)}</strong><span>/ 100</span><b>${esc(fngLabel(fng.classification))}</b></div>
         <div class="crypto-spark">${renderSparkline(fng.history)}</div>
-        <p class="inline-note">0–25 极度恐慌、25–45 恐慌、45–55 中性、55–75 贪婪、75–100 极度贪婪。评分采用逆向口径：恐慌偏加分、贪婪偏扣分，但情绪指标不代表价格即将反转。</p>
+        <p class="inline-note">${sourceBadgeHTML(
+          '情绪',
+          fng.source || 'alternative.me'
+        )}0–25 极度恐慌、25–45 恐慌、45–55 中性、55–75 贪婪、75–100 极度贪婪。评分采用逆向口径：恐慌偏加分、贪婪偏扣分，但情绪指标不代表价格即将反转。</p>
       </article>`: `<article class="card crypto-eco-card">
         <div class="card-kicker">${ico('activity')}恐慌贪婪指数</div>
         ${emptyState({ icon: 'activity', title: '情绪数据暂不可用', desc: 'alternative.me 接口未返回数据，情绪与生态维度将按不可用处理。' })}
@@ -11456,7 +11794,10 @@ const tvlCard = tvl
         <div class="card-kicker">${ico('layers')}主链 TVL · ${esc(tvl.chain)}</div>
         <div class="crypto-fng-main"><strong>${fmtUsdCompact(tvl.current)}</strong><b class="${pctClass(tvl.change30d)}">30日 ${fmtPct(tvl.change30d)}</b></div>
         <div class="crypto-spark">${renderSparkline(tvl.series)}</div>
-        <p class="inline-note">TVL 为该主链 DeFi 协议锁仓总价值（DefiLlama 口径），反映生态资金规模，不等于该币种市值或价格支撑。</p>
+        <p class="inline-note">${sourceBadgeHTML(
+          '链上',
+          tvl.source || 'DefiLlama'
+        )}TVL 为该主链 DeFi 协议锁仓总价值，反映生态资金规模，不等于该币种市值或价格支撑。</p>
       </article>`: `<article class="card crypto-eco-card">
         <div class="card-kicker">${ico('layers')}主链 TVL</div>
         ${emptyState({
@@ -11559,7 +11900,11 @@ return `<header class="stock-head">
         <span class="mini-sep"></span>
         <span>${esc(quote.time || '—')}</span>
         <span class="mini-sep"></span>
-        <span class="source-note" style="margin:0">行情来自腾讯财经公开接口</span>
+        <span class="source-note" style="margin:0">${sourceBadgeHTML(
+          '行情',
+          quote.source || '腾讯财经',
+          []
+        )}</span>
       </div>
     </div>
     <div class="stock-price">
@@ -11609,7 +11954,8 @@ return `<section class="home-boards commodity-board" aria-labelledby="commodityB
           <span class="board-ico commodity">${ico('pulse', 'lg')}</span>
           <div class="board-head-main">
             <h3>核心商品 6 品种</h3>
-            <span>腾讯财经行情 · 东方财富 K 线 · 期货连续合约</span>
+            <span>腾讯财经行情 · 新浪财经 K 线 · 期货连续合约</span>
+            ${boardSourceHTML('commodity', 'commodityBoardSource')}
           </div>
           <div class="board-update">
             <span class="board-time" id="commodityBoardTime">更新中…</span>
@@ -11640,6 +11986,7 @@ if (!body.isConnected) return;
 if (!rows.length) throw new Error('empty');
 body.innerHTML = `<div class="commodity-grid">${rows.map(commodityTileHTML).join('')}</div>`;
 body.dataset.loaded = '1';
+setBoardSource('commodity', (rows.find((r) => r && r.source) || {}).source || '腾讯财经');
 setBoardStatus('commodity', 'ok', Date.now());
 } catch (e) {
 if (!body.isConnected) return;
@@ -11714,6 +12061,10 @@ return `
     </section>
 
     <div class="source-note tw-disclaimer">
+      ${sourceBadgeHTML('K 线', '腾讯财经', [
+        '腾讯财经',
+        '新浪财经（A 股 / ETF 日线兜底）',
+      ])}<span class="dot"></span>三周期行情基于同一降级链路；信号为本地计算，无额外网络请求。<br>
       口径：单周期状态 40% + 跨周期共振 60%，缺维按覆盖度折算；仅日 / 周 / 月三周期齐全者可比，低覆盖一律观望待确认。操作观点为基于历史价格的机械化分档（≥78 买入 / ≥62 增持 / 38–61 持有 / ≤38 减持 / ≤22 卖出），仅供自用参考，不含收益承诺或目标价，不构成投资建议。市场有风险，投资需谨慎。
     </div>
     ${glossDetailsHTML(

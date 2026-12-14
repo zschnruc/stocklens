@@ -95,7 +95,11 @@ function commodityHeader(stock, quote) {
         <span class="mini-sep"></span>
         <span>${esc(quote.time || '—')}</span>
         <span class="mini-sep"></span>
-        <span class="source-note" style="margin:0">行情来自腾讯财经公开接口</span>
+        <span class="source-note" style="margin:0">${sourceBadgeHTML(
+          '行情',
+          quote.source || '腾讯财经',
+          []
+        )}</span>
       </div>
     </div>
     <div class="stock-price">
@@ -150,7 +154,8 @@ function commodityBoardHTML() {
           <span class="board-ico commodity">${ico('pulse', 'lg')}</span>
           <div class="board-head-main">
             <h3>核心商品 6 品种</h3>
-            <span>腾讯财经行情 · 东方财富 K 线 · 期货连续合约</span>
+            <span>腾讯财经行情 · 新浪财经 K 线 · 期货连续合约</span>
+            ${boardSourceHTML('commodity', 'commodityBoardSource')}
           </div>
           <div class="board-update">
             <span class="board-time" id="commodityBoardTime">更新中…</span>
@@ -183,6 +188,7 @@ async function loadCommodityBoard(force = false) {
     if (!rows.length) throw new Error('empty');
     body.innerHTML = `<div class="commodity-grid">${rows.map(commodityTileHTML).join('')}</div>`;
     body.dataset.loaded = '1';
+    setBoardSource('commodity', (rows.find((r) => r && r.source) || {}).source || '腾讯财经');
     setBoardStatus('commodity', 'ok', Date.now());
   } catch (e) {
     if (!body.isConnected) return;

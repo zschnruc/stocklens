@@ -91,7 +91,11 @@ function renderEtfHeader(stock, quote, fundamentals) {
         <span class="mini-sep"></span>
         <span>${marketLabel(stock.market)} · ${esc(quote.currency)}</span>
         <span class="mini-sep"></span>
-        <span class="source-note" style="margin:0">行情来自腾讯财经 · ${esc(quote.time)}</span>
+        <span class="source-note" style="margin:0">${sourceBadgeHTML(
+          '行情',
+          quote.source || '腾讯财经',
+          ['腾讯财经', '东方财富', '新浪财经']
+        )} · ${esc(quote.time)}</span>
       </div>
       <div class="data-status" id="dataStatus">
         ${statusPill('industry', 'loading', '行业 加载中')}
@@ -211,9 +215,10 @@ function renderEtfIndustrySection(result, stock) {
       </article>`
     )
     .join('');
-  body.innerHTML = `<div class="etf-industry-head">
+  body.innerHTML = `    <div class="etf-industry-head">
       <span class="badge teal">${esc(result.mapped.name)}</span>
       <span>近 6 个月 ${reports.length} 篇行业研报 · 用于行业景气代理，不代表该 ETF 净值方向</span>
+      ${sourceBadgeHTML('行业研报', '东方财富')}
     </div>
     <div class="etf-report-list">${rows}</div>`;
   hydrateIcons(body);

@@ -42,6 +42,18 @@ function debounce(fn, wait = 220) {
     t = setTimeout(() => fn.apply(this, args), wait);
   };
 }
+
+/* 数据源标注：source 是本页正在使用的实际来源，chain 是可用时的降级顺序。
+   统一生成 HTML，避免各模块文案漂移；title 保留完整降级链便于追溯。 */
+function sourceBadgeHTML(label, source, chain = '') {
+  const name = String(source || '').trim() || '待获取';
+  const chainText = Array.isArray(chain) ? chain.filter(Boolean).join(' → ') : String(chain || '').trim();
+  const title = chainText ? `数据来源：${name}｜取数优先级：${chainText}` : `数据来源：${name}`;
+  const aria = `数据来源 ${label || ''} ${name}${chainText ? `，优先级 ${chainText}` : ''}`;
+  return `<span class="source-badge" title="${esc(title)}" aria-label="${esc(aria)}"><i class="dot"></i>${esc(
+    label ? label + '：' : ''
+  )}<b>${esc(name)}</b>${chainText ? `<span class="source-chain">备选 ${esc(chainText)}</span>` : ''}</span>`;
+}
 function todayISO() {
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');

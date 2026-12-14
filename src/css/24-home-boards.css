@@ -32,6 +32,9 @@
 .board-ico .ico svg{width:21px;height:21px}
 .board-card-head h3{font-size:15px;font-weight:600;margin:0;letter-spacing:.01em}
 .board-head-main span{display:block;font-size:10.5px;color:var(--faint);margin-top:2px}
+.board-source-slot{display:block;margin-top:5px}
+.board-source-slot .source-badge{max-width:100%;white-space:normal}
+.board-source-slot .source-badge b,.board-source-slot .source-chain{white-space:nowrap}
 
 .board-list{padding-top:6px}
 .board-row{

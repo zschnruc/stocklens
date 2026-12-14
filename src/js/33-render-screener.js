@@ -53,7 +53,8 @@ function screenerPageHTML() {
     </section>
 
     <div class="source-note screener-disclaimer">
-      候选池：东方财富沪深 A 股成交额排行（剔除 ST / 退市）。评分口径与个股研判页一致：研报 26% · 盈利成长 22% · 技术动量 20% · 新闻舆情 17% · 风险调整 15%（缺失维度从权重中剔除）。高分仅代表公开数据在该口径下的相对优势，不构成投资建议。
+      ${sourceBadgeHTML('候选池', '新浪财经', ['东方财富', '新浪财经'])}<span class="dot"></span>沪深 A 股成交额排行（剔除 ST / 退市）；逐只行情按腾讯 → 东财 → 新浪降级。<br>
+      评分口径与个股研判页一致：研报 26% · 盈利成长 22% · 技术动量 20% · 新闻舆情 17% · 风险调整 15%（缺失维度从权重中剔除）。高分仅代表公开数据在该口径下的相对优势，不构成投资建议。
     </div>
     ${glossDetailsHTML(
       ['compositeScore', 'coverage'],

@@ -50,7 +50,7 @@ function cryptoShell(stock) {
       <div id="newsBody">${loadingCard('正在检索相关新闻…', 4)}</div>
     </section>
 
-    <p class="analysis-foot crypto-foot">加密行情与 K 线来自 Binance 公开数据镜像，市值与排名来自 CoinLore，合约数据来自 Gate，情绪与链上数据来自 alternative.me 与 DefiLlama。所有数据可能存在延迟、限流或字段缺失，缺失维度直接标注「不可用」并按覆盖率折算。境内虚拟货币相关业务活动属于非法金融活动，本页不提供交易入口，评分不构成任何投资建议。</p>
+    <p class="analysis-foot crypto-foot">加密行情、K 线与成交额排名来自 Binance 公开数据镜像，合约数据来自 Gate，情绪与链上数据来自 alternative.me 与 DefiLlama。行情商不提供市值数据，流动性维度改用 24h 成交额口径，不臆造市值。所有数据可能存在延迟、限流或字段缺失，缺失维度直接标注「不可用」并按覆盖率折算。境内虚拟货币相关业务活动属于非法金融活动，本页不提供交易入口，评分不构成任何投资建议。</p>
   </div>`;
 }
 
@@ -75,14 +75,9 @@ function renderCryptoSkeleton(stock) {
 }
 
 function cryptoHeader(stock, quote, meta) {
-  const rank = num(meta && meta.rank);
-  const cap = num(meta && meta.marketCap);
-  const circulating = num(meta && meta.circulating);
-  const maxSupply = num(meta && meta.maxSupply);
+  /* v2.16：Binance 无市值/流通量，头部指标改为 24h 成交额口径 */
+  const rank = num(meta && (meta.rank ?? meta.volumeRank));
   const chain = CRYPTO_CHAINS[stock.code];
-  const supplyText = Number.isFinite(circulating)
-    ? `${fmtCryptoSupply(circulating)}${Number.isFinite(maxSupply) && maxSupply > 0 ? ` / ${fmtCryptoSupply(maxSupply)}` : ''}`
-    : '—';
   return `<header class="stock-head">
     <div class="stock-title">
       <div class="stock-tags">
@@ -96,7 +91,11 @@ function cryptoHeader(stock, quote, meta) {
         <span class="mini-sep"></span>
         <span>${esc(quote.time || '—')}</span>
         <span class="mini-sep"></span>
-        <span class="source-note" style="margin:0">行情来自 Binance 公开数据镜像</span>
+        <span class="source-note" style="margin:0">${sourceBadgeHTML(
+          '行情',
+          quote.source || 'Binance',
+          []
+        )}</span>
       </div>
       <div class="data-status" id="dataStatus">
         ${statusPill('derivatives', 'loading', '合约 加载中')}
@@ -118,10 +117,10 @@ function cryptoHeader(stock, quote, meta) {
     </div>
   </header>
   <div class="metric-strip">
-    ${metricCell('市值排名', Number.isFinite(rank) ? `#${rank}` : '—')}
-    ${metricCell('总市值', fmtUsdCompact(cap))}
+    ${metricCell('成交排名', Number.isFinite(rank) ? `#${rank}` : '—')}
     ${metricCell('24h 成交额', fmtUsdCompact(quote.amount))}
-    ${metricCell('流通量 / 上限', supplyText)}
+    ${metricCell('24h 涨跌额', fmtSigned(quote.change, quote.price < 0.01 ? 8 : quote.price < 1 ? 6 : 2))}
+    ${metricCell('24h 涨跌幅', fmtPct(quote.changePct))}
     ${metricCell('24h 最高', fmtCryptoPrice(quote.high))}
     ${metricCell('24h 最低', fmtCryptoPrice(quote.low))}
   </div>`;
@@ -200,8 +199,9 @@ function renderCryptoDerivatives(stock, derivatives, meta) {
     return;
   }
   const d = derivatives;
-  const cap = num(meta && meta.marketCap);
-  const oiRatio = Number.isFinite(d.oiUsd) && Number.isFinite(cap) && cap > 0 ? (d.oiUsd / cap) * 100 : null;
+  /* v2.16：分母由市值改为 24h 成交额（meta 来自 Binance ticker） */
+  const turnover = num(meta && (meta.quoteVolume ?? meta.volume24));
+  const oiRatio = Number.isFinite(d.oiUsd) && Number.isFinite(turnover) && turnover > 0 ? (d.oiUsd / turnover) * 100 : null;
   const annual = Number.isFinite(d.funding) ? d.funding * 3 * 365 * 100 : null;
   const fundCls = d.funding > 0.0004 ? 'down' : d.funding < -0.0004 ? 'up' : 'flat';
   updateStatus('derivatives', 'ok', '合约 已获取');
@@ -209,11 +209,14 @@ function renderCryptoDerivatives(stock, derivatives, meta) {
     <div class="crypto-stat"><label>资金费率（8h）</label><strong class="${fundCls}">${Number.isFinite(d.funding) ? (d.funding * 100).toFixed(4) + '%' : '—'}</strong><small>年化约 ${Number.isFinite(annual) ? annual.toFixed(2) + '%' : '—'}</small></div>
     <div class="crypto-stat"><label>标记价格</label><strong>${fmtCryptoPrice(d.mark)}</strong><small>指数价 ${fmtCryptoPrice(d.index)}</small></div>
     <div class="crypto-stat"><label>期现基差</label><strong class="${Math.abs(d.basisPct || 0) > 1 ? 'down' : 'flat'}">${Number.isFinite(d.basisPct) ? d.basisPct.toFixed(3) + '%' : '—'}</strong><small>|标记价−指数价| / 指数价</small></div>
-    <div class="crypto-stat"><label>持仓量（USD）</label><strong>${fmtUsdCompact(d.oiUsd)}</strong><small>占市值 ${oiRatio !== null ? oiRatio.toFixed(2) + '%' : '—'}</small></div>
+    <div class="crypto-stat"><label>持仓量（USD）</label><strong>${fmtUsdCompact(d.oiUsd)}</strong><small>占 24h 成交额 ${oiRatio !== null ? oiRatio.toFixed(2) + '%' : '—'}</small></div>
     <div class="crypto-stat"><label>24h 合约成交额</label><strong>${fmtUsdCompact(d.volume24)}</strong><small>${esc(d.contract || '')}</small></div>
-    <div class="crypto-stat"><label>杠杆风险</label><strong class="${oiRatio !== null && oiRatio > 15 ? 'down' : 'flat'}">${oiRatio !== null ? (oiRatio > 15 ? '偏高' : oiRatio > 5 ? '中等' : '温和') : '—'}</strong><small>持仓量 / 市值 &gt;15% 视为高杠杆</small></div>
+    <div class="crypto-stat"><label>杠杆风险</label><strong class="${oiRatio !== null && oiRatio > 15 ? 'down' : 'flat'}">${oiRatio !== null ? (oiRatio > 15 ? '偏高' : oiRatio > 5 ? '中等' : '温和') : '—'}</strong><small>持仓量 / 24h 成交额 &gt;15% 视为高杠杆</small></div>
   </div>
-  <p class="inline-note">资金费率为正表示多头向空头付费，极端正值往往意味着多头拥挤；为负则相反。持仓量高、基差大时，价格对强制平仓更敏感。合约数据来自 Gate 公开接口，仅作风险参考。</p>`;
+  <p class="inline-note">${sourceBadgeHTML(
+    '合约',
+    d.source || 'Gate'
+  )}资金费率为正表示多头向空头付费，极端正值往往意味着多头拥挤；为负则相反。持仓量高、基差大时，价格对强制平仓更敏感。合约数据仅作风险参考。</p>`;
   hydrateIcons(body);
 }
 
@@ -237,7 +240,10 @@ function renderCryptoOnchain(stock, fng, tvl) {
         <div class="card-kicker">${ico('activity')}恐慌贪婪指数 · 逆向参考</div>
         <div class="crypto-fng-main"><strong class="${fng.current <= 25 ? 'up' : fng.current >= 75 ? 'down' : 'flat'}">${Math.round(fng.current)}</strong><span>/ 100</span><b>${esc(fngLabel(fng.classification))}</b></div>
         <div class="crypto-spark">${renderSparkline(fng.history)}</div>
-        <p class="inline-note">0–25 极度恐慌、25–45 恐慌、45–55 中性、55–75 贪婪、75–100 极度贪婪。评分采用逆向口径：恐慌偏加分、贪婪偏扣分，但情绪指标不代表价格即将反转。</p>
+        <p class="inline-note">${sourceBadgeHTML(
+          '情绪',
+          fng.source || 'alternative.me'
+        )}0–25 极度恐慌、25–45 恐慌、45–55 中性、55–75 贪婪、75–100 极度贪婪。评分采用逆向口径：恐慌偏加分、贪婪偏扣分，但情绪指标不代表价格即将反转。</p>
       </article>`
     : `<article class="card crypto-eco-card">
         <div class="card-kicker">${ico('activity')}恐慌贪婪指数</div>
@@ -248,7 +254,10 @@ function renderCryptoOnchain(stock, fng, tvl) {
         <div class="card-kicker">${ico('layers')}主链 TVL · ${esc(tvl.chain)}</div>
         <div class="crypto-fng-main"><strong>${fmtUsdCompact(tvl.current)}</strong><b class="${pctClass(tvl.change30d)}">30日 ${fmtPct(tvl.change30d)}</b></div>
         <div class="crypto-spark">${renderSparkline(tvl.series)}</div>
-        <p class="inline-note">TVL 为该主链 DeFi 协议锁仓总价值（DefiLlama 口径），反映生态资金规模，不等于该币种市值或价格支撑。</p>
+        <p class="inline-note">${sourceBadgeHTML(
+          '链上',
+          tvl.source || 'DefiLlama'
+        )}TVL 为该主链 DeFi 协议锁仓总价值，反映生态资金规模，不等于该币种市值或价格支撑。</p>
       </article>`
     : `<article class="card crypto-eco-card">
         <div class="card-kicker">${ico('layers')}主链 TVL</div>

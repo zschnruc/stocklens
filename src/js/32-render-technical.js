@@ -205,5 +205,11 @@ function renderTechnicalSectionInner(result) {
       </article>
     </div>
     <div class="tech-dim-grid">${result.dims.map(techDimCard).join('')}</div>
-    <div class="source-note" style="margin-top:12px">计算口径：MA(5/10/20/60) · MACD(12,26,9) · RSI(6,12) · KDJ(9,3,3) · BOLL(20,2) · OBV · 量比(5/20)。全部基于${isCommodity ? '商品连续合约日 K' : '前复权日 K'}本地计算，无额外网络请求。</div>`;
+    <div class="source-note" style="margin-top:12px">${sourceBadgeHTML(
+      '技术指标',
+      '本地计算',
+      isCommodity ? [] : ['腾讯财经 K 线', '新浪财经 K 线兜底']
+    )}<span class="dot"></span>计算口径：MA(5/10/20/60) · MACD(12,26,9) · RSI(6,12) · KDJ(9,3,3) · BOLL(20,2) · OBV · 量比(5/20)。基于${
+      isCommodity ? '商品连续合约日 K' : '已获取的 K 线'
+    }计算，无额外网络请求。</div>`;
 }

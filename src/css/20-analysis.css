@@ -367,6 +367,23 @@ html[data-theme="light"] .report-item:hover{background:rgba(24,32,45,.025)}
 .loading-row .spinner{width:14px;height:14px;border-width:1.5px}
 .source-note{display:flex;align-items:center;gap:5px;font-size:9px;color:var(--faint);margin-top:8px;flex-wrap:wrap}
 .source-note .dot{width:2px;height:2px;border-radius:50%;background:var(--faint)}
+/* 统一数据源标签：显式标出本页实际使用的接口来源，hover 显示完整降级链 */
+.source-badge{
+  display:inline-flex;align-items:center;gap:4px;max-width:100%;
+  padding:2px 7px;border:1px solid var(--line);border-radius:20px;
+  background:rgba(255,255,255,.02);color:var(--faint);
+  font-size:9px;line-height:1.5;white-space:nowrap;vertical-align:middle
+}
+.source-badge .dot{width:4px;height:4px;border-radius:50%;background:var(--teal);box-shadow:0 0 6px rgba(88,211,195,.45);flex:0 0 auto}
+.source-badge b{color:var(--text-2);font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.source-badge .source-chain{margin-left:2px;padding-left:6px;border-left:1px solid var(--line);color:var(--faint);font-size:8.5px;overflow:hidden;text-overflow:ellipsis}
+html[data-theme="light"] .source-badge{background:rgba(30,45,70,.035)}
+@media print{
+  .source-badge{background:none!important;border-color:#bbb!important;color:#555!important;}
+  .source-badge .dot{background:#777!important;box-shadow:none!important}
+  .source-badge b{color:#333!important}
+  .source-badge .source-chain{color:#666!important;border-color:#ccc!important}
+}
 
 /* status pills in header */
 .data-status{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px}

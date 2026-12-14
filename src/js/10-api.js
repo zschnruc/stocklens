@@ -133,6 +133,65 @@ function sinaRankToEm(r) {
   };
 }
 
+/* ---------------- 榜单多源：东财 clist 主源，新浪排行榜备援 ----------------
+   v2.16 起 A 股榜单优先走东财 clist（CORS *、字段与 sinaRankToEm 对齐且更稳定），
+   东财异常时自动降级新浪。两类榜单 schema 统一为东财 f 字段，下游 normalize 不变。
+   scope='a' 沪深 A 股；scope='etf' 场内基金（东财板块 MK0021~24）。 */
+const EM_CLIST = 'https://push2.eastmoney.com/api/qt/clist/get';
+const EM_RANK_FS = {
+  a: 'm:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23',
+  etf: 'b:MK0021,b:MK0022,b:MK0023,b:MK0024',
+};
+/* sort 口径：amount→成交额 f6，changepercent→涨幅 f3 */
+const EM_RANK_FID = { amount: 'f6', changepercent: 'f3' };
+const EM_RANK_FIELDS = 'f12,f13,f14,f2,f3,f6,f20,f9,f23';
+
+async function fetchEmRank(scope, sort, size) {
+  const fs = EM_RANK_FS[scope];
+  const fid = EM_RANK_FID[sort];
+  if (!fs || !fid) throw new Error('未知的榜单口径');
+  const params = new URLSearchParams({
+    pn: '1', pz: String(size), po: '1', np: '1',
+    fltt: '2', invt: '2', fid, fs, fields: EM_RANK_FIELDS,
+  });
+  const data = await fetchJSON(`${EM_CLIST}?${params}`, { timeout: 12000 });
+  const diff = data && data.data && data.data.diff;
+  if (!Array.isArray(diff) || !diff.length) throw new Error('东财榜单数据为空');
+  return diff;
+}
+
+/* 榜单统一拉取：东财优先 → 新浪备援。返回原始 f 字段行数组，附带 source 供 UI 标注。
+   最近一次成功来源同时写入本机会话缓存：来自磁盘缓存的榜单也能如实标注来源。 */
+const BOARD_SOURCE_TTL = 10 * 60 * 1000;
+const BOARD_SOURCE_KEYS = { a: 'board:source:a', etf: 'board:source:etf' };
+function rememberBoardSource(scope, source, sort) {
+  const key = BOARD_SOURCE_KEYS[scope];
+  if (!key || !source) return;
+  const prev = store.get(key) || {};
+  const next = { ...prev, [sort]: { source, t: Date.now() } };
+  store.set(key, next);
+  memSet(key, { t: Date.now(), d: next });
+}
+function recallBoardSource(scope, sort) {
+  const key = BOARD_SOURCE_KEYS[scope];
+  if (!key) return '';
+  const hit = store.get(key) || (memCache.get(key) || {}).d;
+  const entry = hit && hit[sort];
+  if (!entry || !entry.source || Date.now() - (entry.t || 0) > BOARD_SOURCE_TTL) return '';
+  return entry.source;
+}
+async function fetchBoardRows(scope, sinaNode, sort, size) {
+  try {
+    const rows = await fetchEmRank(scope, sort, size);
+    rememberBoardSource(scope, '东方财富', sort);
+    return { rows, source: '东方财富', failed: null };
+  } catch (emErr) {
+    const rows = await fetchSinaRank(sinaNode, sort, size);
+    rememberBoardSource(scope, '新浪财经', sort);
+    return { rows: rows.map(sinaRankToEm), source: '新浪财经', failed: String(emErr && emErr.message || emErr) };
+  }
+}
+
 function jsonp(url, options = {}) {
   const { timeout = 12000, callbackParam = 'cb' } = options;
   return new Promise((resolve, reject) => {
@@ -400,7 +459,99 @@ function parseQuoteLine(key, raw) {
   return quote;
 }
 
-async function fetchQuoteKey(key) {
+/* ---------------- 行情多源降级：腾讯 → 东财 → 新浪 ----------------
+   v2.16 起行情按优先级降级。腾讯为主源；失败走东财 stock/get（CORS 稳定、
+   字段齐全）；东财再失败走新浪 hq.sinajs.cn（script 变量，需浏览器环境）。
+   三者统一输出 parseQuoteLine 相同的 quote 结构，下游零改动。 */
+function emKeyToSecids(key) {
+  const k = String(key || '').trim();
+  if (/^hk/i.test(k)) return ['116.' + k.replace(/\D/g, '').padStart(5, '0').slice(-5)];
+  if (/^us/i.test(k)) {
+    const code = usTencentCode(k);
+    return ['105.' + code, '106.' + code, '107.' + code];
+  }
+  const c = k.replace(/\D/g, '');
+  if (!c) return [];
+  return [(aSharePrefix(c) === 'sh' ? '1.' : '0.') + c];
+}
+
+/* 纯函数：东财 stock/get data → quote（价格/涨跌幅均 ×100；时间戳秒） */
+function parseEmQuote(key, data) {
+  if (!data || !Number.isFinite(num(data.f43))) throw new Error('东财行情数据为空');
+  const price = num(data.f43) / 100;
+  if (!(price > 0)) throw new Error('东财行情无有效现价');
+  const market = marketFromKey(key);
+  const ts = num(data.f86);
+  return {
+    key,
+    market,
+    name: stripTags(String(data.f58 || '')),
+    rawCode: String(data.f57 || ''),
+    price,
+    prevClose: num(data.f60, 0) / 100,
+    open: num(data.f46, 0) / 100,
+    volume: num(data.f47, 0) * 100,
+    time: ts > 0 ? formatQuoteTime((() => {
+      const dt = new Date(ts * 1000);
+      const p = (n) => String(n).padStart(2, '0');
+      return `${dt.getFullYear()}${p(dt.getMonth() + 1)}${p(dt.getDate())}${p(dt.getHours())}${p(dt.getMinutes())}${p(dt.getSeconds())}`;
+    })()) : '—',
+    change: num(data.f169, 0) / 100,
+    changePct: num(data.f170, 0) / 100,
+    high: num(data.f44, 0) / 100,
+    low: num(data.f45, 0) / 100,
+    currency: currencyOf(market),
+    source: '东方财富',
+    amount: num(data.f48, 0),
+    turnover: num(data.f168) != null ? num(data.f168) / 100 : null,
+    pe: num(data.f162) != null ? num(data.f162) / 100 : null,
+    pb: num(data.f167) != null ? num(data.f167) / 100 : null,
+    floatCap: num(data.f117),
+    marketCap: num(data.f116),
+  };
+}
+
+async function fetchEmQuoteKey(key) {
+  const secids = emKeyToSecids(key);
+  let lastErr = null;
+  for (const secid of secids) {
+    try {
+      const params = new URLSearchParams({
+        secid,
+        fields: 'f43,f44,f45,f46,f47,f48,f57,f58,f60,f86,f116,f117,f162,f167,f168,f169,f170',
+      });
+      const data = await fetchJSON(`https://push2.eastmoney.com/api/qt/stock/get?${params}`, { timeout: 12000 });
+      const quote = parseEmQuote(key, data && data.data);
+      if (String(quote.rawCode || '').toUpperCase() === usTencentCode(key).toUpperCase() || !/^us/i.test(key)) return quote;
+      lastErr = new Error('美股交易所前缀不匹配');
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('东财行情不可用');
+}
+
+/* 新浪行情最后兜底：hq.sinajs.cn/list=... 以 script 变量返回（需浏览器 DOM） */
+async function fetchSinaQuoteKey(key) {
+  const lines = await fetchScriptVar(`https://hq.sinajs.cn/list=${encodeURIComponent(key)}`, 'hq_str_' + key, 12000);
+  const raw = typeof lines === 'string' ? lines : '';
+  if (!raw) throw new Error('新浪行情为空');
+  const f = raw.split(',');
+  if (f.length < 32) throw new Error('新浪行情格式异常');
+  const price = num(f[3]);
+  if (!(price > 0)) throw new Error('新浪行情无有效现价');
+  const market = marketFromKey(key);
+  return {
+    key, market, name: stripTags(f[0] || ''), rawCode: key.replace(/^(sh|sz|hk|us)/i, ''),
+    price, prevClose: num(f[2], 0), open: num(f[1], 0), volume: num(f[8], 0),
+    time: `${f[30] || ''} ${f[31] || ''}`.trim() || '—',
+    change: num(f[3], 0) - num(f[2], 0), changePct: f[2] ? ((num(f[3]) - num(f[2])) / num(f[2])) * 100 : 0,
+    high: num(f[4], 0), low: num(f[5], 0), currency: currencyOf(market), source: '新浪财经',
+    amount: num(f[9], 0),
+  };
+}
+
+async function fetchTencentQuoteKey(key) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 12000);
   try {
@@ -415,6 +566,19 @@ async function fetchQuoteKey(key) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+/* 单只行情降级入口：腾讯 → 东财 → 新浪 */
+async function fetchQuoteKey(key) {
+  let lastErr = null;
+  for (const runner of [fetchTencentQuoteKey, fetchEmQuoteKey, fetchSinaQuoteKey]) {
+    try {
+      return await runner(key);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('行情不可用');
 }
 
 async function getQuote(stock) {
@@ -433,9 +597,7 @@ async function getQuote(stock) {
   throw lastErr || new Error('未找到该股票的行情');
 }
 
-async function getQuoteBatch(keys) {
-  const list = [...new Set((keys || []).filter(Boolean))];
-  if (!list.length) return new Map();
+async function fetchTencentQuoteBatch(list) {
   const chunks = [];
   for (let i = 0; i < list.length; i += 60) chunks.push(list.slice(i, i + 60));
   const pages = await Promise.all(
@@ -458,13 +620,44 @@ async function getQuoteBatch(keys) {
             out.push(parseQuoteLine(m[1], m[2]));
           } catch (e) {}
         }
+        if (!out.length) throw new Error('腾讯行情返回为空');
         return out;
       } finally {
         clearTimeout(timer);
       }
     })
   );
-  return new Map(pages.flat().map((q) => [q.key, q]));
+  return pages.flat();
+}
+
+/* 批量降级：东财逐只（单只接口稳定，批量 ulist 偶发 schannel 错误不用），
+   并发上限 6 避免瞬时请求过多；单只再失败交由 fetchSinaQuoteKey 兜底。 */
+async function fetchBatchFallback(list) {
+  const out = [];
+  for (let i = 0; i < list.length; i += 6) {
+    const slice = list.slice(i, i + 6);
+    const results = await Promise.all(
+      slice.map(async (key) => {
+        try { return await fetchEmQuoteKey(key); } catch (e) {}
+        try { return await fetchSinaQuoteKey(key); } catch (e) {}
+        return null;
+      })
+    );
+    results.forEach((q) => { if (q) out.push(q); });
+  }
+  return out;
+}
+
+async function getQuoteBatch(keys) {
+  const list = [...new Set((keys || []).filter(Boolean))];
+  if (!list.length) return new Map();
+  let quotes = [];
+  try {
+    quotes = await fetchTencentQuoteBatch(list);
+  } catch (e) {
+    quotes = await fetchBatchFallback(list);
+  }
+  return new Map(quotes.map((q) => [q.key, q]));
 }
 
 /* ---------------- Tencent K-line ---------------- */
