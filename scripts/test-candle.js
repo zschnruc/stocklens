@@ -340,6 +340,89 @@ function auditCandlestick(html, expectBars) {
   ], 5);
   check('涨停榜按连板与封单额排序并截断', luRanked.map((r) => r.code).join(',') === 'e,c,b,d,a' && rankLimitUpRows(null).length === 0);
 
+  console.log('涨停池第二备援（v3.0，同花顺 dataapi，离线纯函数与 mock）');
+  check('同花顺板数文案解析几天几板', JSON.stringify(thsBoardCount('9天7板')) === JSON.stringify({ days: 9, boards: 7 }) && JSON.stringify(thsBoardCount('5天4板')) === JSON.stringify({ days: 5, boards: 4 }));
+  check('同花顺首板与无文案按 1 天 1 板降级', thsBoardCount('首板').boards === 1 && thsBoardCount('').days === 1 && thsBoardCount('').boards === 1 && thsBoardCount('3板').boards === 3 && thsBoardCount(null).days === 1);
+  const thsRow = normalizeThsLimitUpRow({ code: '000721', name: '西安饮食', latest: 10.05, change_rate: 9.9562, order_amount: 56072186, high_days: '9天7板', first_limit_up_time: 1797211500, reason_type: '餐饮+资产出售+中华老字号', limit_up_type: '换手板' });
+  check('同花顺涨停行价格不再除 1000', thsRow && thsRow.price === 10.05 && thsRow.changePct === 9.9562 && thsRow.sealFund === 56072186);
+  check('同花顺涨停行板数与跳转键对齐东财', thsRow.boards === 7 && thsRow.pattern === '9天7板' && thsRow.codeLabel === '000721 · 9天7板' && thsRow.quoteKey === 'sz000721');
+  check('同花顺封板时间转本地 HHMMSS 且保留涨停原因', /^\d{6}$/.test(thsRow.sealTime) && /餐饮/.test(thsRow.industry) && thsRow.limitType === '换手板');
+  check('同花顺涨停行过滤非法代码与零价', normalizeThsLimitUpRow({ code: '', latest: 10 }) === null && normalizeThsLimitUpRow({ code: '600000', latest: 0 }) === null && normalizeThsLimitUpRow({ code: '600000', name: '', latest: 9.9 }) === null);
+  /* mock：东财可用时不触达同花顺；东财整层失败才降级同花顺并标注来源 */
+  const realEmPool = global.fetchLimitUpPool;
+  const realThsPool = global.fetchThsLimitUpPool;
+  try {
+    let thsCalls = 0;
+    global.fetchLimitUpPool = async () => [{ c: '000721', n: '西安饮食', p: 10050, zdp: 9.95, fund: 1e8, lbc: 3, zttj: { days: 3, ct: 3 } }];
+    global.fetchThsLimitUpPool = async () => { thsCalls++; return []; };
+    const emOnly = await fetchLimitUpWithFallback();
+    check('东财涨停池可用时不触达同花顺', emOnly.source === '东方财富涨停池' && thsCalls === 0 && emOnly.list.length === 1);
+    global.fetchLimitUpPool = async () => { throw new Error('push2ex down'); };
+    global.fetchThsLimitUpPool = async () => { thsCalls++; return [{ code: '605179', name: '一鸣食品', latest: 26.08, change_rate: 9.9958, order_amount: 11425648, high_days: '5天4板', first_limit_up_time: 1797212372 }]; };
+    thsCalls = 0;
+    const thsOnly = await fetchLimitUpWithFallback();
+    check('东财涨停池失败时降级同花顺并标注来源', thsOnly.source === '同花顺涨停池' && thsCalls === 1 && thsOnly.list[0].code === '605179');
+    global.fetchLimitUpPool = async () => [];
+    global.fetchThsLimitUpPool = async () => [];
+    const none = await fetchLimitUpWithFallback();
+    check('两级涨停池都为空时返回空列表不抛错', none.list.length === 0 && none.source === '');
+  } finally {
+    global.fetchLimitUpPool = realEmPool;
+    global.fetchThsLimitUpPool = realThsPool;
+  }
+
+  console.log('人气榜（v3.0，离线纯函数）');
+  const popRow = normalizePopularityRow({
+    code: '000158',
+    name: '常山北明',
+    rate: '812984.0',
+    rise_and_fall: 5.7095,
+    hot_rank_chg: 2,
+    tag: { popularity_tag: '持续上榜' },
+  });
+  check('同花顺热榜解析名称涨跌幅与热度', popRow && popRow.name === '常山北明' && popRow.changePct === 5.7095 && popRow.popularity === 812984);
+  check('同花顺热榜生成行情键与标签', popRow.quoteKey === 'sz000158' && popRow.codeLabel === '000158 · 持续上榜');
+  check('人气榜过滤非法代码与空名称', normalizePopularityRow({ code: 'abc', name: 'x' }) === null && normalizePopularityRow({ code: '600519', name: '' }) === null);
+  const emPop = normalizeEmPopularityRow({ sc: 'SH600519', rk: 3, hisRc: -2 }, 9);
+  check('东财人气榜解析代码排名与名次变化', emPop && emPop.quoteKey === 'sh600519' && emPop.rank === 3 && emPop.rankChg === -2);
+  check('东财人气榜缺排名时用序位兜底', normalizeEmPopularityRow({ sc: 'SZ000001' }, 7).rank === 7);
+  check('人气榜来源标签含主源与备援', /同花顺热榜/.test(boardSourceHTML('popularity')) && /东方财富股吧人气榜/.test(boardSourceHTML('popularity')));
+  const homeSrc = fs.readFileSync(path.join(src, '30-render-home.js'), 'utf8');
+  check(
+    '首页含人气榜卡片与刷新入口',
+    /人气榜 TOP 10/.test(homeSrc) &&
+      /data-board="popularity"/.test(homeSrc) &&
+      /popularityBoardSource/.test(homeSrc) &&
+      /loadPopularityBoard/.test(homeSrc)
+  );
+  check('首页数据源面板标注人气榜', /人气榜/.test(homeSourceDirectoryHTML()) && /同花顺小时热榜/.test(homeSourceDirectoryHTML()));
+
+  /* 降级链：同花顺成功不走东财；同花顺失败切东财并用批量行情补名称/现价 */
+  const realFetchJSONPop = global.fetchJSON;
+  const realQuoteBatchPop = global.getQuoteBatch;
+  try {
+    let emCalled = 0;
+    global.fetchJSON = async (url, opt) => {
+      if (/emappdata/.test(url)) { emCalled++; return { data: [] }; }
+      return { data: { stock_list: [{ code: '000158', name: '常山北明', rate: '812984', rise_and_fall: 5.71 }] } };
+    };
+    global.getQuoteBatch = async () => new Map([['sz000158', { key: 'sz000158', name: '常山北明', price: 12.3, changePct: 5.71 }]]);
+    const popOk = await getPopularityBoard(10, true);
+    check('人气榜同花顺成功时不请求东财', popOk.source === '同花顺热榜' && popOk.list[0].price === 12.3 && emCalled === 0);
+    let emMethod = '';
+    global.fetchJSON = async (url, opt) => {
+      if (/10jqka/.test(url)) throw new Error('ths down');
+      emMethod = (opt && opt.method) || '';
+      return { data: [{ sc: 'SH600519', rk: 1, hisRc: 3 }] };
+    };
+    global.getQuoteBatch = async () => new Map([['sh600519', { key: 'sh600519', name: '贵州茅台', price: 1688, changePct: 1.2 }]]);
+    const popFb = await getPopularityBoard(10, true);
+    check('人气榜同花顺失败降级东财并补行情', popFb.source === '东方财富股吧人气榜' && popFb.list[0].name === '贵州茅台' && popFb.list[0].price === 1688 && emMethod === 'POST');
+  } finally {
+    global.fetchJSON = realFetchJSONPop;
+    global.getQuoteBatch = realQuoteBatchPop;
+  }
+
   console.log('ETF 研判（v1.6，离线纯函数）');
   /* 市场前缀：沪市 ETF 段 51/56/58 → sh，深市 15/16 → sz，个股口径不变 */
   check('沪市 ETF 51 段判为 sh', aSharePrefix('510050') === 'sh');
@@ -1201,6 +1284,16 @@ function auditCandlestick(html, expectBars) {
   check('产物不含内置凭据占位符', (() => {
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     return !html.includes('__SL_EMBEDDED_KEYS__');
+  })());
+  check('产物内联站点图标且不依赖外部文件', (() => {
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const svg = html.match(/<link rel="icon" type="image\/svg\+xml" href="(data:image\/svg\+xml,[^"]+)">/);
+    const png = html.match(/<link rel="icon" type="image\/png" sizes="32x32" href="(data:image\/png;base64,[^"]+)">/);
+    if (!svg || !png) return false;
+    const decoded = decodeURIComponent(svg[1].replace('data:image/svg+xml,', ''));
+    const buf = Buffer.from(png[1].split('base64,')[1], 'base64');
+    const isPng = buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    return decoded.startsWith('<svg') && decoded.endsWith('</svg>') && isPng && buf.readUInt32BE(16) === 32 && buf.readUInt32BE(20) === 32 && !/__FAVICON_/.test(html);
   })());
   check('产物不含 keys.local.json 明文', (() => {
     const keyFile = path.join(root, 'keys.local.json');

@@ -44,13 +44,15 @@ function klineTtl(period) {
 
 /* ---------------- transport ---------------- */
 async function fetchJSON(url, options = {}) {
-  const { timeout = 15000, headers = {} } = options;
+  const { timeout = 15000, headers = {}, method = 'GET', body } = options;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
   try {
     const res = await fetch(url, {
       signal: ctrl.signal,
       cache: 'no-store',
+      method,
+      body,
       /* 部署到 https（如 GitHub Pages）后浏览器会自动带 Referer，
          东方财富 WAF 会拦截非东财来源的 Referer（HTTP 567）。
          数据接口不依赖 Referer，显式关闭即可两地通用。 */
@@ -163,7 +165,7 @@ async function fetchEmRank(scope, sort, size) {
 /* 榜单统一拉取：东财优先 → 新浪备援。返回原始 f 字段行数组，附带 source 供 UI 标注。
    最近一次成功来源同时写入本机会话缓存：来自磁盘缓存的榜单也能如实标注来源。 */
 const BOARD_SOURCE_TTL = 10 * 60 * 1000;
-const BOARD_SOURCE_KEYS = { a: 'board:source:a', etf: 'board:source:etf' };
+const BOARD_SOURCE_KEYS = { a: 'board:source:a', etf: 'board:source:etf', popularity: 'board:source:popularity', limit: 'board:source:limit' };
 function rememberBoardSource(scope, source, sort) {
   const key = BOARD_SOURCE_KEYS[scope];
   if (!key || !source) return;

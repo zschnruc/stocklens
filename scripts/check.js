@@ -27,6 +27,7 @@ if (html.includes('/*__STYLES__*/') || html.includes('/*__APP__*/')) {
 if (/<script[^>]+src=/i.test(html)) problems.push('存在外部 script 引用');
 if (/<link[^>]+rel=["']stylesheet/i.test(html)) problems.push('存在外部样式表引用');
 if (!/<meta name="viewport"/i.test(html)) problems.push('缺少 viewport');
+if (!/<link[^>]+rel=["']icon["']/i.test(html)) problems.push('缺少站点图标（favicon）');
 
 /* 内联脚本语法校验：语法错误会导致整页白屏，必须在构建阶段拦住 */
 const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];

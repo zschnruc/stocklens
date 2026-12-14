@@ -6,6 +6,9 @@
 <meta name="color-scheme" content="dark light">
 <meta name="description" content="研值 StockLens：聚合个股与行业研报、同业龙头对比，用五维打分给出可解释的股票研判。覆盖 A 股、港股、美股。">
 <title>研值 StockLens · 股票研报与研判</title>
+<!-- 站点图标：源码见 src/assets，构建时内联为 data URI，产物不依赖任何外部文件 -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x1=%220%22 y1=%221%22 x2=%220%22 y2=%220%22%3E%3Cstop offset=%220%22 stop-color=%22%23b9852f%22/%3E%3Cstop offset=%220.55%22 stop-color=%22%23e7b45c%22/%3E%3Cstop offset=%221%22 stop-color=%22%23f7d99a%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%230b101a%22/%3E%3Crect x=%220.75%22 y=%220.75%22 width=%2262.5%22 height=%2262.5%22 rx=%2213.5%22 fill=%22none%22 stroke=%22%23e7b45c%22 stroke-opacity=%220.3%22 stroke-width=%221.5%22/%3E%3Cg fill=%22url(%23g)%22%3E%3Crect x=%2210%22 y=%2238%22 width=%2212%22 height=%2214%22 rx=%222.5%22/%3E%3Crect x=%2226%22 y=%2227%22 width=%2212%22 height=%2218%22 rx=%222.5%22/%3E%3Crect x=%2242%22 y=%2212%22 width=%2212%22 height=%2223%22 rx=%222.5%22/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAFMUlEQVR42s2Xz29cVxXHP+fe+2Y8mR/+kaSiISJWnaaYNA0lVKJSpQhoqUAigETVLUvErkJiwYpF/wIWhSUrJEQ3VIhNgIrQqEChSpu2CRDTukrjJrYz9ozHM2/eveeweGO3ThyU2EZwpfOe3uLd8z3f8z33nCuUywEKkyeOzUw8NTvdarXqIRPBWTJhF0u8mBna6cXi0nudzj/mVs5C++KGTwE8kOqtQ88+9djBz080Mv/m3OqnlzvF4aRaYQ+Wd264v5VdfWRm/PLKWpHOvrb4117n2i8ALwCN8U98+5kvHX780vtrD1z4Z+eMGs4Je7rUwAn62QdbL81+qvGvX/7+6qtrqx++6GFq9mtPHPr6ex/2H3zt751vVDPMO9QJiIDbgXn3kbnyXe7pkPnr+WwlyOIjM+O1y+8WV92xoxNPT9RDuHClc6ZWIZnhzPBW5kh2asOoMowqRfl2o1S7Wka6cKVzZqIewrGjE0+H2SPNyTfmusfV9ohqNZIaBydrANgI0dJKHydC8IIavDHXPT57pNkJjTFfvdnN73cCGG5XihcwNX78g9N864tH6fULAPaNZZz98zzfff53bOjrZje//zPTjapzAkkt20C7G+dFVPZP1Pjm6WlaNc+BVsaBVoVmzXHmiSMcuq/BMCZk5NMJBPZ4GUavN2AsQIxalqEX1gcRU0PYWl57DqBEEcEiZiUAMym/t+F4jwGU0VmKWCqwZCNWBEtx2z92BMA54daDyjafNgLg/zsARKDXj+hQ2Uyngas6KsGBgVnE1GGj2jYRTBPYLlPgBAZD5fHjU3z51EGGRZnjaub448Vl/vD6Ek42UuC2MqBpdwyIQFSjWQv85LkTPDzdpJ+XLFQzx/vXP8kXvvcKw6SYJkzjFgY0pW0LPdzbKQf7xhzBGdeW1omx3NB5QVD21QK9QcQ0kQ+FOGLAJUFVEbkHBkTu3NViTDh8GZGUTSMfRZjnSkyJA80x+iOdVIPwwXJkfZBua7PhzqfaVroqQT7SuSpJE6olgGRCSkpwQnc98twLl3nyc1PkRVkV1cxx7s02iytDxiqOIv0HAGqgydjfyjZFKwLtboGqIQZJEyl5UrJR7ysBqBlZxfHyhWV++5elLVUiQajXPLc2vXBr5JqM57/zAF99bIr1vFR5reo4d3GF7//0CgZoUjQldARABFLSErBBvRaQGlsCUCs75R01IAIxGVPNwFdOTVCvChXvQMq56clHJ7lvskI/T6gZeZFKEQo4MTTZpm5UbbuSv/syXFsvqPiRDkYABoUilOdAiompRsZgJLKKdyy0h/TzxL2OctsCMC0ptpHITMCS4R30+okf/uxdTp8YZxgVrDwHzr/TZbkTqWRy19FvC8AMUkqk5D4mMohJUYMsc5x7q8PLr6/eLrIxd0/OtwUgQBYMs7S5mWFkAUTK3NbHHFTltmakO5jrnBp4J4UZBC+0e5FX3uoyLBK9QUGvX1BE5dV3uiyuRLIgpARpNPtt2N06l827ghRqENYGKZ9qVhcW2sXDAiqI/9HPF3jhN4ubDDiBG6uRpEZwsqvRDUHV8FPN6sLaIOXu0ny3fXKm+baTMv/elSV5bblgoV3aB8vlcLlr5x/rqidnmm9fmu+2/fJNWZ0+3DzZ2BeW5m/ks1lARdDgheBG5qWshp3PSSaCikB/iD91rPVS8G7x/N9uvOihv3T1poyffvRAvZLJ9WtL+UNR8WaI3mK2Q1NDouLMsFMPtX41e6Qx9+vzC38a5ovn/j8up//L6/m/AeH4JeyaFI6+AAAAAElFTkSuQmCC">
 <script>
 try {
   var savedTheme = localStorage.getItem('sl:theme');
@@ -1981,7 +1984,7 @@ font-size:11px;line-height:1.7;color:var(--faint);
     </div>
     <div class="footer-meta">
       <p>数据来源：腾讯财经 · 东方财富 · 新浪财经 · Binance · Gate · alternative.me · DefiLlama 公开接口，来源以各页面标签为准</p>
-      <p>研值 StockLens v2.16.0 · 构建于 2026/12/14 15:52:49</p>
+      <p>研值 StockLens v3.0.0 · 构建于 2026/12/14 17:16:22</p>
       <p>本工具仅供研究学习，评分不构成投资建议。市场有风险，投资需谨慎。</p>
     </div>
   </div>
@@ -3035,13 +3038,15 @@ function klineTtl(period) {
 return KLINE_TTL[period] || TTL.kline;
 }
 async function fetchJSON(url, options = {}) {
-const { timeout = 15000, headers = {} } = options;
+const { timeout = 15000, headers = {}, method = 'GET', body } = options;
 const ctrl = new AbortController();
 const timer = setTimeout(() => ctrl.abort(), timeout);
 try {
 const res = await fetch(url, {
 signal: ctrl.signal,
 cache: 'no-store',
+method,
+body,
 referrerPolicy: 'no-referrer',
 headers: { Accept: 'application/json,text/plain,*/*', ...headers },
 });
@@ -3134,7 +3139,7 @@ if (!Array.isArray(diff) || !diff.length) throw new Error('东财榜单数据为
 return diff;
 }
 const BOARD_SOURCE_TTL = 10 * 60 * 1000;
-const BOARD_SOURCE_KEYS = { a: 'board:source:a', etf: 'board:source:etf' };
+const BOARD_SOURCE_KEYS = { a: 'board:source:a', etf: 'board:source:etf', popularity: 'board:source:popularity', limit: 'board:source:limit' };
 function rememberBoardSource(scope, source, sort) {
 const key = BOARD_SOURCE_KEYS[scope];
 if (!key || !source) return;
@@ -7128,26 +7133,213 @@ const data = await fetchJSON(`${LIMITUP_API}?${params}`);
 if (!data || data.rc !== 0 || !data.data || !Array.isArray(data.data.pool)) return [];
 return data.data.pool;
 }
-async function fetchLimitUpWithFallback() {
+const THS_LIMITUP_API = 'https://data.10jqka.com.cn/dataapi/limit_up/limit_up_pool';
+const THS_LIMITUP_FIELDS = '199112,10,9001,330323,330324,330325,9002,330329,133971,133970,1968584,3475914,9003,9004';
+function thsBoardCount(text) {
+const s = String(text || '');
+const full = s.match(/(\d+)\s*天\s*(\d+)\s*板/);
+if (full) return { days: clamp(Number(full[1]), 1, 99), boards: clamp(Number(full[2]), 1, 99) };
+const only = s.match(/(\d+)\s*板/);
+if (only) return { days: clamp(Number(only[1]), 1, 99), boards: clamp(Number(only[1]), 1, 99) };
+return { days: 1, boards: 1 };
+}
+function thsSealTime(ts) {
+const n = num(ts);
+if (!Number.isFinite(n) || n <= 0) return '';
+const d = new Date(n * 1000);
+if (Number.isNaN(d.getTime())) return '';
+const p = (x) => String(x).padStart(2, '0');
+return `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+function normalizeThsLimitUpRow(r) {
+const code = String((r && r.code) || '').replace(/\D/g, '').slice(0, 6);
+if (!/^\d{6}$/.test(code)) return null;
+const name = stripTags(String((r && r.name) || ''));
+const price = num(r && r.latest);
+if (!name || !Number.isFinite(price) || price <= 0) return null;
+const { days, boards } = thsBoardCount(r && r.high_days);
+const pattern = `${days}天${boards}板`;
+const prefix = aSharePrefix(code);
+return {
+market: 'A',
+code,
+name,
+kind: 'stock',
+quoteKey: prefix + code,
+klineCode: prefix + code,
+rawCode: code,
+price,
+changePct: num(r && r.change_rate),
+sealFund: num(r && r.order_amount),
+boards,
+pattern,
+codeLabel: `${code} · ${pattern}`,
+sealTime: thsSealTime(r && r.first_limit_up_time),
+industry: String((r && r.reason_type) || ''),
+limitType: String((r && r.limit_up_type) || ''),
+};
+}
+async function fetchThsLimitUpPool(dateStr) {
+const params = new URLSearchParams({
+page: '1',
+limit: '100',
+field: THS_LIMITUP_FIELDS,
+filter: 'HS,GEM2STAR',
+order_field: '330324', 
+order_type: '0',
+date: dateStr,
+});
+const data = await fetchJSON(`${THS_LIMITUP_API}?${params}`, { timeout: 12000 });
+if (!data || data.status_code !== 0 || !data.data || !Array.isArray(data.data.info)) return [];
+return data.data.info;
+}
+async function tryLimitUpSource(label, fetcher, normalizer) {
 let lastErr = null;
 for (let i = 0; i < LIMITUP_FALLBACK_DAYS; i++) {
 const date = limitUpDateStr(i);
 try {
-const pool = await fetchLimitUpPool(date);
-const list = pool.map(normalizeLimitUpRow).filter(Boolean);
-if (list.length) return { list, date };
+const pool = await fetcher(date);
+const list = (pool || []).map(normalizer).filter(Boolean);
+if (list.length) return { list, date, source: label };
 } catch (e) {
 lastErr = e;
 }
 }
 if (lastErr) throw lastErr;
-return { list: [], date: limitUpDateStr(0) };
+return null;
+}
+async function fetchLimitUpWithFallback() {
+try {
+const em = await tryLimitUpSource('东方财富涨停池', fetchLimitUpPool, normalizeLimitUpRow);
+if (em) return em;
+} catch (e) {
+}
+try {
+const ths = await tryLimitUpSource('同花顺涨停池', fetchThsLimitUpPool, normalizeThsLimitUpRow);
+if (ths) return ths;
+} catch (e) {
+}
+return { list: [], date: limitUpDateStr(0), source: '' };
 }
 function getLimitUpBoard(size = HOTLIST_SIZE, force = false) {
 const n = clamp(Math.round(Number(size) || HOTLIST_SIZE), 5, 30);
 return cached(`limitup:board:${n}`, LIMITUP_TTL, async () => {
 const result = await fetchLimitUpWithFallback();
-return { list: rankLimitUpRows(result.list, n), date: result.date };
+if (result.source) rememberBoardSource('limit', result.source, 'pool');
+return { list: rankLimitUpRows(result.list, n), date: result.date, source: result.source };
+}, force);
+}
+const POPULARITY_API =
+'https://dq.10jqka.com.cn/fuyao/hot_list_data/out/hot_list/v1/stock?stock_type=a&type=hour&list_type=normal';
+const EM_POPULARITY_API = 'https://emappdata.eastmoney.com/stockrank/getAllCurrentList';
+const EM_POPULARITY_GLOBAL_ID = '786e4c21-70dc-435a-93bb-38';
+const POPULARITY_TTL = 90 * 1000;
+function normalizePopularityRow(r) {
+const code = String((r && r.code) || '').replace(/\D/g, '').slice(0, 6);
+if (!/^\d{6}$/.test(code)) return null;
+const name = stripTags(String((r && r.name) || ''));
+if (!name) return null;
+const tag = stripTags(String((r && r.tag && r.tag.popularity_tag) || ''));
+const prefix = aSharePrefix(code);
+return {
+market: 'A',
+code,
+name,
+kind: 'stock',
+quoteKey: prefix + code,
+klineCode: prefix + code,
+rawCode: code,
+price: NaN,
+changePct: num(r && r.rise_and_fall),
+popularity: num(r && r.rate),
+rankChg: num(r && r.hot_rank_chg),
+tag,
+codeLabel: tag ? `${code} · ${tag}` : code,
+};
+}
+function normalizeEmPopularityRow(r, fallbackRank = 0) {
+const sc = String((r && r.sc) || '');
+const code = sc.replace(/\D/g, '').slice(0, 6);
+if (!/^\d{6}$/.test(code)) return null;
+const prefix = aSharePrefix(code);
+const rank = num(r && r.rk);
+return {
+market: 'A',
+code,
+name: '',
+kind: 'stock',
+quoteKey: prefix + code,
+klineCode: prefix + code,
+rawCode: code,
+price: NaN,
+changePct: NaN,
+popularity: null,
+rank: Number.isFinite(rank) ? rank : fallbackRank,
+rankChg: num(r && r.hisRc),
+tag: '',
+codeLabel: code,
+};
+}
+async function attachPopularityQuotes(rows) {
+const list = (rows || []).filter(Boolean);
+if (!list.length) return list;
+try {
+const map = await getQuoteBatch(list.map((r) => r.quoteKey));
+list.forEach((r) => {
+const q = map.get(r.quoteKey);
+if (!q) return;
+if (!r.name) r.name = q.name || r.code;
+if (Number.isFinite(q.price)) r.price = q.price;
+if (!Number.isFinite(r.changePct) && Number.isFinite(q.changePct)) r.changePct = q.changePct;
+if (Number.isFinite(q.amount)) r.amount = q.amount;
+});
+} catch (e) {
+}
+return list;
+}
+async function fetchThsPopularity(size) {
+const data = await fetchJSON(POPULARITY_API, { timeout: 12000 });
+const raw = data && data.data && Array.isArray(data.data.stock_list) ? data.data.stock_list : [];
+if (!raw.length) throw new Error('同花顺热榜返回空');
+const rows = raw.map(normalizePopularityRow).filter(Boolean).slice(0, size);
+if (!rows.length) throw new Error('同花顺热榜解析为空');
+return { rows, source: '同花顺热榜' };
+}
+async function fetchEmPopularity(size) {
+const data = await fetchJSON(EM_POPULARITY_API, {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({
+appId: 'appId01',
+globalId: EM_POPULARITY_GLOBAL_ID,
+marketType: '',
+pageNo: 1,
+pageSize: Math.max(size, 10),
+}),
+timeout: 12000,
+});
+const raw = data && Array.isArray(data.data) ? data.data : [];
+if (!raw.length) throw new Error('东财人气榜返回空');
+const rows = raw
+.map((r, i) => normalizeEmPopularityRow(r, i + 1))
+.filter(Boolean)
+.slice(0, size);
+if (!rows.length) throw new Error('东财人气榜解析为空');
+return { rows, source: '东方财富股吧人气榜' };
+}
+function getPopularityBoard(size = HOTLIST_SIZE, force = false) {
+const n = clamp(Math.round(Number(size) || HOTLIST_SIZE), 5, 30);
+return cached(`popularity:board:${n}`, POPULARITY_TTL, async () => {
+let result;
+try {
+result = await fetchThsPopularity(n);
+} catch (thsErr) {
+result = await fetchEmPopularity(n);
+}
+const list = await attachPopularityQuotes(result.rows);
+if (!list.length) throw new Error('人气榜数据为空');
+rememberBoardSource('popularity', result.source, 'rank');
+return { list, source: result.source };
 }, force);
 }
 
@@ -9106,7 +9298,8 @@ tags: ['前复权 K 线', '技术指标', '新闻情绪'],
 const BOARD_SOURCE_META = {
 hot: { label: '榜单来源', scope: 'a', sort: 'amount', chain: ['东方财富', '新浪财经'] },
 inflow: { label: '榜单来源', scope: 'a', sort: 'changepercent', chain: ['东方财富', '新浪财经'] },
-limit: { label: '榜单来源', fixed: '东方财富涨停池', chain: [] },
+limit: { label: '榜单来源', scope: 'limit', sort: 'pool', chain: ['东方财富涨停池', '同花顺涨停池'] },
+popularity: { label: '榜单来源', scope: 'popularity', sort: 'rank', chain: ['同花顺热榜', '东方财富股吧人气榜'] },
 etf: { label: '榜单来源', scope: 'etf', sort: 'amount', chain: ['东方财富', '新浪财经'] },
 crypto: { label: '行情来源', fixed: 'Binance', chain: [] },
 commodity: { label: '行情来源', fixed: '腾讯财经', chain: [] },
@@ -9123,7 +9316,7 @@ const html = sourceBadgeHTML(meta.label, boardSourceOf(kind), meta.chain);
 return id ? `<span id="${id}" class="board-source-slot">${html}</span>` : html;
 }
 function setBoardSource(kind, source) {
-const id = { hot: 'hotBoardSource', inflow: 'inflowBoardSource', limit: 'limitBoardSource', etf: 'etfBoardSource', crypto: 'cryptoBoardSource', commodity: 'commodityBoardSource' }[kind];
+const id = { hot: 'hotBoardSource', inflow: 'inflowBoardSource', limit: 'limitBoardSource', popularity: 'popularityBoardSource', etf: 'etfBoardSource', crypto: 'cryptoBoardSource', commodity: 'commodityBoardSource' }[kind];
 const slot = id && $(id.startsWith('#') ? id : '#' + id);
 if (!slot) return;
 slot.innerHTML = sourceBadgeHTML(BOARD_SOURCE_META[kind].label, source || boardSourceOf(kind), BOARD_SOURCE_META[kind].chain);
@@ -9137,7 +9330,8 @@ const HOME_SOURCE_GROUPS = [
 ] },
 { title: '榜单与热点', items: [
 ['成交 / 涨幅榜', '东方财富', '东方财富 → 新浪财经'],
-['涨停板', '东方财富涨停池', '非交易日向前回退最多 7 天'],
+['人气榜', '同花顺热榜', '同花顺小时热榜 → 东方财富股吧人气榜'],
+['涨停板', '东方财富涨停池', '东方财富涨停池 → 同花顺涨停池；非交易日向前回退最多 7 天'],
 ['行业 ETF 榜', '东方财富', '东方财富 → 新浪财经'],
 ['加密成交额榜', 'Binance', '24h 成交额排名，排除稳定币与杠杆币'],
 ] },
@@ -9310,8 +9504,8 @@ return `
     <section class="home-boards" aria-labelledby="boardsTitle">
       <div class="boards-head">
         <div class="section-kicker">市场动向</div>
-        <h2 id="boardsTitle">当下热门 · 涨停板</h2>
-        <p>点击任意一只，进入完整五维研判。涨停池为盘中快照，封板可能开板；数据来自公开接口，不构成投资建议。</p>
+        <h2 id="boardsTitle">当下热门 · 人气与涨停</h2>
+        <p>点击任意一只，进入完整五维研判。人气榜按同花顺小时热度排序，涨停池为盘中快照、封板可能开板；数据来自公开接口，不构成投资建议。</p>
       </div>
       <div class="boards-grid">
         <article class="card board-card" id="hotBoardCard">
@@ -9328,6 +9522,21 @@ return `
             </div>
           </div>
           <div class="board-list" id="hotBoardBody">${loadingCard('正在获取热门榜…', 4)}</div>
+        </article>
+        <article class="card board-card" id="popularityBoardCard">
+          <div class="board-card-head">
+            <span class="board-ico">${ico('users', 'lg')}</span>
+            <div class="board-head-main">
+              <h3>人气榜 TOP 10</h3>
+              <span>沪深 A 股 · 同花顺小时热榜</span>
+              ${boardSourceHTML('popularity', 'popularityBoardSource')}
+            </div>
+            <div class="board-update">
+              <span class="board-time" id="popularityBoardTime">更新中…</span>
+              <button type="button" class="board-refresh" data-action="board-refresh" data-board="popularity" aria-label="手动刷新人气榜" title="手动刷新">${ico('refresh', 'sm')}</button>
+            </div>
+          </div>
+          <div class="board-list" id="popularityBoardBody">${loadingCard('正在获取人气榜…', 4)}</div>
         </article>
         <article class="card board-card" id="inflowBoardCard">
           <div class="board-card-head">
@@ -9485,6 +9694,8 @@ return `
 function boardEmptyHTML(kind) {
 const text = kind === 'inflow'
 ? '涨幅榜数据暂不可用，稍后刷新重试'
+: kind === 'popularity'
+? '人气榜数据暂不可用，稍后刷新重试'
 : kind === 'limit'
 ? '非交易日或涨停池接口暂不可用，稍后刷新重试'
 : kind === 'etf'
@@ -9499,12 +9710,13 @@ return `<div class="board-empty">${ico('info', 'sm')}<span>${text}</span></div>`
 const BOARD_UI = {
 hot: { body: '#hotBoardBody', time: '#hotBoardTime', label: '成交热门榜' },
 inflow: { body: '#inflowBoardBody', time: '#inflowBoardTime', label: '今日涨幅榜' },
+popularity: { body: '#popularityBoardBody', time: '#popularityBoardTime', label: '人气榜' },
 limit: { body: '#limitBoardBody', time: '#limitBoardTime', label: '涨停板' },
 etf: { body: '#etfBoardBody', time: '#etfBoardTime', label: '行业 ETF 榜' },
 crypto: { body: '#cryptoBoardBody', time: '#cryptoBoardTime', label: '加密热门榜' },
 commodity: { body: '#commodityBoardBody', time: '#commodityBoardTime', label: '大宗商品行情' },
 };
-const BOARD_LOADING = { hot: false, inflow: false, limit: false, etf: false, crypto: false, commodity: false };
+const BOARD_LOADING = { hot: false, inflow: false, popularity: false, limit: false, etf: false, crypto: false, commodity: false };
 const BOARD_LAST_OK = {}; 
 function setBoardStatus(kind, status, at) {
 const meta = BOARD_UI[kind];
@@ -9557,7 +9769,57 @@ setBoardStatus(kind, 'error');
 }
 }
 function loadHomeBoards(force = false) {
-return Promise.all([loadRankBoard('hot', force), loadRankBoard('inflow', force), loadLimitUpBoard(force)]);
+return Promise.all([
+loadRankBoard('hot', force),
+loadRankBoard('inflow', force),
+loadPopularityBoard(force),
+loadLimitUpBoard(force),
+]);
+}
+function popularityRowHTML(stock, index) {
+const chgCls = pctClass(stock.changePct);
+const heat = num(stock.popularity);
+const chg = num(stock.rankChg);
+const metricText = Number.isFinite(heat)
+? `热度 ${fmtBig(heat / 1e4, '万')}`
+: Number.isFinite(chg)
+? chg > 0
+? `↑ ${chg} 位`
+: chg < 0
+? `↓ ${Math.abs(chg)} 位`
+: '持平'
+: '—';
+return `
+    <button type="button" class="board-row" ${stockDataset(stock)}>
+      <span class="br-rank ${index < 3 ? 'top' : ''}">${index + 1}</span>
+      <span class="br-name">
+        <b>${esc(stock.name || stock.code)}</b>
+        <small>${esc(stock.codeLabel || stock.code)}</small>
+      </span>
+      <span class="br-quote">
+        <b>${fmtPrice(stock.price)}</b>
+        <small class="${chgCls}">${fmtPct(stock.changePct)}</small>
+      </span>
+      <span class="br-metric">${esc(metricText)}</span>
+    </button>`;
+}
+async function loadPopularityBoard(force = false) {
+const body = $(BOARD_UI.popularity.body);
+if (!body) return;
+setBoardStatus('popularity', 'loading');
+try {
+const result = await getPopularityBoard(HOTLIST_SIZE, force);
+if (!body.isConnected) return;
+if (!result || !result.list.length) throw new Error('empty');
+body.innerHTML = result.list.map((s, i) => popularityRowHTML(s, i)).join('');
+body.dataset.loaded = '1';
+setBoardSource('popularity', result.source);
+setBoardStatus('popularity', 'ok', Date.now());
+} catch (e) {
+if (!body.isConnected) return;
+if (!(force && body.dataset.loaded === '1')) body.innerHTML = boardEmptyHTML('popularity');
+setBoardStatus('popularity', 'error');
+}
 }
 async function loadLimitUpBoard(force = false) {
 const body = $(BOARD_UI.limit.body);
@@ -9569,7 +9831,7 @@ if (!body.isConnected) return;
 if (!result || !result.list.length) throw new Error('empty');
 body.innerHTML = result.list.map((s, i) => boardRowHTML(s, i, 'limitup')).join('');
 body.dataset.loaded = '1';
-setBoardSource('limit', '东方财富涨停池');
+setBoardSource('limit', result.source || '东方财富涨停池');
 setBoardStatus('limit', 'ok', Date.now());
 const timeEl = $(BOARD_UI.limit.time);
 if (timeEl && result.date) {
@@ -9587,6 +9849,7 @@ if (!BOARD_UI[kind] || BOARD_LOADING[kind]) return;
 BOARD_LOADING[kind] = true;
 try {
 if (kind === 'hot' || kind === 'inflow') await loadRankBoard(kind, true);
+else if (kind === 'popularity') await loadPopularityBoard(true);
 else if (kind === 'limit') await loadLimitUpBoard(true);
 else if (kind === 'etf') await loadEtfBoard(true);
 else if (kind === 'crypto') await loadCryptoBoard(true);

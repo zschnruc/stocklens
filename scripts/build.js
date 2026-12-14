@@ -191,6 +191,27 @@ function assertNoPlainKeys(html, plains) {
   });
 }
 
+/* favicon：源码保留 svg / png 两个文件，构建时内联成 data URI，产物仍是单文件。
+   svg 需转义 " # < >，否则会截断 href 属性或破坏 URI。 */
+function faviconUris() {
+  const svgPath = path.join(src, 'assets', 'favicon.svg');
+  const pngPath = path.join(src, 'assets', 'favicon-32.png');
+  if (!fs.existsSync(svgPath) || !fs.existsSync(pngPath)) {
+    throw new Error('缺少图标资源：src/assets/favicon.svg 与 src/assets/favicon-32.png');
+  }
+  const svg = fs.readFileSync(svgPath, 'utf8').replace(/>\s+</g, '><').trim();
+  const svgUri =
+    'data:image/svg+xml,' +
+    svg
+      .replace(/%/g, '%25')
+      .replace(/"/g, '%22')
+      .replace(/#/g, '%23')
+      .replace(/</g, '%3C')
+      .replace(/>/g, '%3E');
+  const pngUri = 'data:image/png;base64,' + fs.readFileSync(pngPath).toString('base64');
+  return { svgUri, pngUri };
+}
+
 function buildHtml(opts = {}) {
   const buildTime = opts.buildTime || new Date().toLocaleString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' });
   const template = fs.readFileSync(path.join(src, 'template.html'), 'utf8');
@@ -206,14 +227,20 @@ function buildHtml(opts = {}) {
   }
   const jsWithKeys = js.replace("'__SL_EMBEDDED_KEYS__'", () => JSON.stringify(payload));
 
+  const fav = faviconUris();
   const html = template
     .replace('/*__STYLES__*/', () => css)
     .replace('/*__APP__*/', () => jsWithKeys)
+    .replace(/__FAVICON_SVG__/g, () => fav.svgUri)
+    .replace(/__FAVICON_PNG__/g, () => fav.pngUri)
     .replace(/__SL_VERSION__/g, 'v' + pkg.version)
     .replace(/__SL_BUILD_TIME__/g, () => buildTime);
 
   if (html.includes('__SL_VERSION__') || html.includes('__SL_BUILD_TIME__')) {
     throw new Error('模板中存在未替换的版本占位符');
+  }
+  if (html.includes('__FAVICON_SVG__') || html.includes('__FAVICON_PNG__')) {
+    throw new Error('模板中存在未替换的图标占位符');
   }
   assertNoPlainKeys(html, plains);
   return html;

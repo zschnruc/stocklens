@@ -58,7 +58,8 @@ const FEATURES = [
 const BOARD_SOURCE_META = {
   hot: { label: '榜单来源', scope: 'a', sort: 'amount', chain: ['东方财富', '新浪财经'] },
   inflow: { label: '榜单来源', scope: 'a', sort: 'changepercent', chain: ['东方财富', '新浪财经'] },
-  limit: { label: '榜单来源', fixed: '东方财富涨停池', chain: [] },
+  limit: { label: '榜单来源', scope: 'limit', sort: 'pool', chain: ['东方财富涨停池', '同花顺涨停池'] },
+  popularity: { label: '榜单来源', scope: 'popularity', sort: 'rank', chain: ['同花顺热榜', '东方财富股吧人气榜'] },
   etf: { label: '榜单来源', scope: 'etf', sort: 'amount', chain: ['东方财富', '新浪财经'] },
   crypto: { label: '行情来源', fixed: 'Binance', chain: [] },
   commodity: { label: '行情来源', fixed: '腾讯财经', chain: [] },
@@ -75,7 +76,7 @@ function boardSourceHTML(kind, id = '') {
   return id ? `<span id="${id}" class="board-source-slot">${html}</span>` : html;
 }
 function setBoardSource(kind, source) {
-  const id = { hot: 'hotBoardSource', inflow: 'inflowBoardSource', limit: 'limitBoardSource', etf: 'etfBoardSource', crypto: 'cryptoBoardSource', commodity: 'commodityBoardSource' }[kind];
+  const id = { hot: 'hotBoardSource', inflow: 'inflowBoardSource', limit: 'limitBoardSource', popularity: 'popularityBoardSource', etf: 'etfBoardSource', crypto: 'cryptoBoardSource', commodity: 'commodityBoardSource' }[kind];
   const slot = id && $(id.startsWith('#') ? id : '#' + id);
   if (!slot) return;
   slot.innerHTML = sourceBadgeHTML(BOARD_SOURCE_META[kind].label, source || boardSourceOf(kind), BOARD_SOURCE_META[kind].chain);
@@ -91,7 +92,8 @@ const HOME_SOURCE_GROUPS = [
   ] },
   { title: '榜单与热点', items: [
     ['成交 / 涨幅榜', '东方财富', '东方财富 → 新浪财经'],
-    ['涨停板', '东方财富涨停池', '非交易日向前回退最多 7 天'],
+    ['人气榜', '同花顺热榜', '同花顺小时热榜 → 东方财富股吧人气榜'],
+    ['涨停板', '东方财富涨停池', '东方财富涨停池 → 同花顺涨停池；非交易日向前回退最多 7 天'],
     ['行业 ETF 榜', '东方财富', '东方财富 → 新浪财经'],
     ['加密成交额榜', 'Binance', '24h 成交额排名，排除稳定币与杠杆币'],
   ] },
@@ -273,8 +275,8 @@ function homeHTML() {
     <section class="home-boards" aria-labelledby="boardsTitle">
       <div class="boards-head">
         <div class="section-kicker">市场动向</div>
-        <h2 id="boardsTitle">当下热门 · 涨停板</h2>
-        <p>点击任意一只，进入完整五维研判。涨停池为盘中快照，封板可能开板；数据来自公开接口，不构成投资建议。</p>
+        <h2 id="boardsTitle">当下热门 · 人气与涨停</h2>
+        <p>点击任意一只，进入完整五维研判。人气榜按同花顺小时热度排序，涨停池为盘中快照、封板可能开板；数据来自公开接口，不构成投资建议。</p>
       </div>
       <div class="boards-grid">
         <article class="card board-card" id="hotBoardCard">
@@ -291,6 +293,21 @@ function homeHTML() {
             </div>
           </div>
           <div class="board-list" id="hotBoardBody">${loadingCard('正在获取热门榜…', 4)}</div>
+        </article>
+        <article class="card board-card" id="popularityBoardCard">
+          <div class="board-card-head">
+            <span class="board-ico">${ico('users', 'lg')}</span>
+            <div class="board-head-main">
+              <h3>人气榜 TOP 10</h3>
+              <span>沪深 A 股 · 同花顺小时热榜</span>
+              ${boardSourceHTML('popularity', 'popularityBoardSource')}
+            </div>
+            <div class="board-update">
+              <span class="board-time" id="popularityBoardTime">更新中…</span>
+              <button type="button" class="board-refresh" data-action="board-refresh" data-board="popularity" aria-label="手动刷新人气榜" title="手动刷新">${ico('refresh', 'sm')}</button>
+            </div>
+          </div>
+          <div class="board-list" id="popularityBoardBody">${loadingCard('正在获取人气榜…', 4)}</div>
         </article>
         <article class="card board-card" id="inflowBoardCard">
           <div class="board-card-head">
@@ -452,6 +469,8 @@ function boardRowHTML(stock, index, metric) {
 function boardEmptyHTML(kind) {
   const text = kind === 'inflow'
     ? '涨幅榜数据暂不可用，稍后刷新重试'
+    : kind === 'popularity'
+    ? '人气榜数据暂不可用，稍后刷新重试'
     : kind === 'limit'
     ? '非交易日或涨停池接口暂不可用，稍后刷新重试'
     : kind === 'etf'
@@ -468,12 +487,13 @@ function boardEmptyHTML(kind) {
 const BOARD_UI = {
   hot: { body: '#hotBoardBody', time: '#hotBoardTime', label: '成交热门榜' },
   inflow: { body: '#inflowBoardBody', time: '#inflowBoardTime', label: '今日涨幅榜' },
+  popularity: { body: '#popularityBoardBody', time: '#popularityBoardTime', label: '人气榜' },
   limit: { body: '#limitBoardBody', time: '#limitBoardTime', label: '涨停板' },
   etf: { body: '#etfBoardBody', time: '#etfBoardTime', label: '行业 ETF 榜' },
   crypto: { body: '#cryptoBoardBody', time: '#cryptoBoardTime', label: '加密热门榜' },
   commodity: { body: '#commodityBoardBody', time: '#commodityBoardTime', label: '大宗商品行情' },
 };
-const BOARD_LOADING = { hot: false, inflow: false, limit: false, etf: false, crypto: false, commodity: false };
+const BOARD_LOADING = { hot: false, inflow: false, popularity: false, limit: false, etf: false, crypto: false, commodity: false };
 const BOARD_LAST_OK = {}; /* kind → 最近一次成功更新的毫秒时间戳（用于失败时提示） */
 
 /* 更新时间与刷新按钮的加载/成功/失败态 */
@@ -531,10 +551,63 @@ async function loadRankBoard(kind, force = false) {
 }
 
 function loadHomeBoards(force = false) {
-  return Promise.all([loadRankBoard('hot', force), loadRankBoard('inflow', force), loadLimitUpBoard(force)]);
+  return Promise.all([
+    loadRankBoard('hot', force),
+    loadRankBoard('inflow', force),
+    loadPopularityBoard(force),
+    loadLimitUpBoard(force),
+  ]);
 }
 
-/* 涨停板：东财涨停池按连板/封单排序，数据日期随结果返回并写入状态行 title */
+/* 人气榜：同花顺小时热榜主源 → 东财股吧人气榜备援；指标列为热度值或排名变化 */
+function popularityRowHTML(stock, index) {
+  const chgCls = pctClass(stock.changePct);
+  const heat = num(stock.popularity);
+  const chg = num(stock.rankChg);
+  const metricText = Number.isFinite(heat)
+    ? `热度 ${fmtBig(heat / 1e4, '万')}`
+    : Number.isFinite(chg)
+    ? chg > 0
+      ? `↑ ${chg} 位`
+      : chg < 0
+      ? `↓ ${Math.abs(chg)} 位`
+      : '持平'
+    : '—';
+  return `
+    <button type="button" class="board-row" ${stockDataset(stock)}>
+      <span class="br-rank ${index < 3 ? 'top' : ''}">${index + 1}</span>
+      <span class="br-name">
+        <b>${esc(stock.name || stock.code)}</b>
+        <small>${esc(stock.codeLabel || stock.code)}</small>
+      </span>
+      <span class="br-quote">
+        <b>${fmtPrice(stock.price)}</b>
+        <small class="${chgCls}">${fmtPct(stock.changePct)}</small>
+      </span>
+      <span class="br-metric">${esc(metricText)}</span>
+    </button>`;
+}
+
+async function loadPopularityBoard(force = false) {
+  const body = $(BOARD_UI.popularity.body);
+  if (!body) return;
+  setBoardStatus('popularity', 'loading');
+  try {
+    const result = await getPopularityBoard(HOTLIST_SIZE, force);
+    if (!body.isConnected) return;
+    if (!result || !result.list.length) throw new Error('empty');
+    body.innerHTML = result.list.map((s, i) => popularityRowHTML(s, i)).join('');
+    body.dataset.loaded = '1';
+    setBoardSource('popularity', result.source);
+    setBoardStatus('popularity', 'ok', Date.now());
+  } catch (e) {
+    if (!body.isConnected) return;
+    if (!(force && body.dataset.loaded === '1')) body.innerHTML = boardEmptyHTML('popularity');
+    setBoardStatus('popularity', 'error');
+  }
+}
+
+/* 涨停板：东财涨停池按连板/封单排序，失败降级同花顺；数据日期与来源随结果返回 */
 async function loadLimitUpBoard(force = false) {
   const body = $(BOARD_UI.limit.body);
   if (!body) return;
@@ -545,7 +618,7 @@ async function loadLimitUpBoard(force = false) {
     if (!result || !result.list.length) throw new Error('empty');
     body.innerHTML = result.list.map((s, i) => boardRowHTML(s, i, 'limitup')).join('');
     body.dataset.loaded = '1';
-    setBoardSource('limit', '东方财富涨停池');
+    setBoardSource('limit', result.source || '东方财富涨停池');
     setBoardStatus('limit', 'ok', Date.now());
     const timeEl = $(BOARD_UI.limit.time);
     if (timeEl && result.date) {
@@ -565,6 +638,7 @@ async function refreshHomeBoard(kind) {
   BOARD_LOADING[kind] = true;
   try {
     if (kind === 'hot' || kind === 'inflow') await loadRankBoard(kind, true);
+    else if (kind === 'popularity') await loadPopularityBoard(true);
     else if (kind === 'limit') await loadLimitUpBoard(true);
     else if (kind === 'etf') await loadEtfBoard(true);
     else if (kind === 'crypto') await loadCryptoBoard(true);
