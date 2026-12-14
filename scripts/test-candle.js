@@ -1545,6 +1545,16 @@ function auditCandlestick(html, expectBars) {
   document.querySelector = prevQuery;
   check('简介卡挂载在头部指标之后且不依赖骨架改动', profileAnchor.pos === 'afterend' && /id="profileSlot"/.test(profileAnchor.html));
 
+  /* 列表点击改为新标签页打开（v3.1）：入口不得再把当前页顶掉 */
+  console.log('股票点击在新标签页打开（离线源码断言）');
+  const mainSrc = fs.readFileSync(path.join(root, 'src', 'js', '50-main.js'), 'utf8');
+  check('新增 openStockTab 且用 window.open 打开 _blank', /function openStockTab\(input, e\)/.test(mainSrc) && /window\.open\(url, '_blank'\)/.test(mainSrc));
+  check('列表入口统一走 openStockTab', (mainSrc.match(/goStock\(/g) || []).length === 2 && /if \(stockEl\) openStockTab\(/.test(mainSrc) && /openStockTab\(item, e\)/.test(mainSrc));
+  check('Alt / Shift 点击留在当前页', /function wantsSameTab\(e\)/.test(mainSrc) && /e\.altKey \|\| e\.shiftKey/.test(mainSrc));
+  check('点击当前正在看的标的不重复开标签', /location\.hash === hash/.test(mainSrc) && /window\.scrollTo\(/.test(mainSrc));
+  check('弹窗被拦截时回退当前页跳转', /if \(!win\) \{[\s\S]{0,160}inPlace\(\)/.test(mainSrc));
+  check('新标签打开带一次性提示', /announceNewTabOnce/.test(mainSrc) && /已在新标签页打开/.test(mainSrc));
+
   console.log(failures ? `\n${failures} 项失败` : '\n全部通过');
   process.exit(failures ? 1 : 0);
 })();

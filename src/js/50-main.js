@@ -230,6 +230,57 @@ function goStock(input) {
   }
 }
 
+/* 点击列表里的标默认在新标签页打开详情，避免冲掉当前榜单；按住 Alt / Shift 则留在当前页 */
+function wantsSameTab(e) {
+  return !!(e && (e.altKey || e.shiftKey));
+}
+
+function openStockTab(input, e) {
+  const stock = normalizeStock(input);
+  if (!stock || !stock.code) return false;
+  const isEtf = stock.kind === 'etf' && stock.market === 'A';
+  const inPlace = () => (isEtf ? goEtf(stock) : goStock(stock));
+  const hash = hashForStock(stock);
+  /* 点的就是当前正在看的这只，别开重复标签 */
+  if (!wantsSameTab(e) && location.hash === hash) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return true;
+  }
+  if (wantsSameTab(e)) {
+    inPlace();
+    return true;
+  }
+  let url;
+  try {
+    url = new URL(hash, location.href).href;
+  } catch (err) {
+    inPlace();
+    return true;
+  }
+  let win = null;
+  try {
+    win = window.open(url, '_blank');
+  } catch (err) {
+    win = null;
+  }
+  if (!win) {
+    /* 弹窗被拦截时退回当前页跳转，功能不丢 */
+    inPlace();
+    return true;
+  }
+  try {
+    win.opener = null;
+  } catch (err) {}
+  announceNewTabOnce();
+  return true;
+}
+
+function announceNewTabOnce() {
+  if (store.get('newtabHint') === 1) return;
+  store.set('newtabHint', 1);
+  toast('已在新标签页打开；按住 Alt 点击可在当前页查看', 'info', 4200);
+}
+
 /* ---------------- shell ---------------- */
 function syncTopbar(route) {
   state.route = route;
@@ -1587,12 +1638,12 @@ function handleSearchKeydown(e) {
     const item = state.search.items[state.search.active];
     if (item) {
       e.preventDefault();
-      goStock(item);
+      openStockTab(item, e);
     }
   }
 }
 
-async function submitSearch(raw) {
+async function submitSearch(raw, evt) {
   const q = String(raw || '').trim();
   if (!q) {
     focusSearch();
@@ -1619,7 +1670,7 @@ async function submitSearch(raw) {
   if (stock.market === 'HK' && /^\d{1,5}$/.test(q)) {
     toast(`已按港股代码 ${stock.code} 解析；若想查 A 股请输入完整 6 位代码`, 'info');
   }
-  goStock(stock);
+  openStockTab(stock, evt);
 }
 
 function focusSearch() {
@@ -1804,7 +1855,7 @@ function handleClick(e) {
     }
     if (action === 'demo') {
       e.preventDefault();
-      goStock(HOT_STOCKS[0]);
+      openStockTab(HOT_STOCKS[0], e);
       return;
     }
     if (action === 'timing-workbench') {
@@ -1840,7 +1891,7 @@ function handleClick(e) {
     if (action === 'screener-open') {
       e.preventDefault();
       const stockEl = actionEl.closest('[data-market][data-code]');
-      if (stockEl) goStock(stockFromDataset(stockEl.dataset));
+      if (stockEl) openStockTab(stockFromDataset(stockEl.dataset), e);
       return;
     }
     if (action === 'etf-screener') {
@@ -1861,7 +1912,7 @@ function handleClick(e) {
     if (action === 'etf-screener-open') {
       e.preventDefault();
       const stockEl = actionEl.closest('[data-market][data-code]');
-      if (stockEl) goEtf(stockFromDataset(stockEl.dataset));
+      if (stockEl) openStockTab(stockFromDataset(stockEl.dataset), e);
       return;
     }
   }
@@ -1871,7 +1922,7 @@ function handleClick(e) {
     e.preventDefault();
     const index = Number(sug.dataset.sugIndex);
     const item = state.search.items[index] || stockFromDataset(sug.dataset);
-    if (item) goStock(item);
+    if (item) openStockTab(item, e);
     return;
   }
 
@@ -1892,7 +1943,7 @@ function handleClick(e) {
   const stockEl = e.target.closest('[data-market][data-code]');
   if (stockEl) {
     e.preventDefault();
-    goStock(stockFromDataset(stockEl.dataset));
+    openStockTab(stockFromDataset(stockEl.dataset), e);
     return;
   }
 
@@ -1937,7 +1988,7 @@ function initEvents() {
     if (e.target && e.target.id === 'searchForm') {
       e.preventDefault();
       const input = $('#stockSearch');
-      submitSearch(input ? input.value : '');
+      submitSearch(input ? input.value : '', e);
     }
   });
   window.addEventListener('hashchange', routeFromHash);
