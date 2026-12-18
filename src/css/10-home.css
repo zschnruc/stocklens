@@ -96,14 +96,34 @@ html[data-theme="light"] .suggestions{background:rgba(255,253,248,.99);box-shado
 }
 
 /* 自选股速览（FR-6） */
-.watch-item{display:inline-flex;align-items:center}
-.watch-item .watch-chip{border-top-right-radius:0;border-bottom-right-radius:0}
-.watch-remove{padding:4px 6px;border:1px solid transparent;border-left:none;border-radius:0 6px 6px 0;color:var(--faint);background:transparent;cursor:pointer;line-height:1;transition:all .16s}
-.watch-remove:hover{color:var(--red);border-color:rgba(240,112,112,.25)}
-.watch-quote{margin-left:7px;font-variant-numeric:tabular-nums;display:inline-flex;gap:6px;font-size:11px}
-.watch-quote b{font-weight:600}
-.watch-quote .up{color:var(--up)}
-.watch-quote .down{color:var(--down)}
+.watch-grid{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}
+.watch-card{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03);color:var(--text);transition:all .18s;cursor:pointer}
+.watch-card:hover{border-color:rgba(231,180,92,.35);background:rgba(231,180,92,.06);transform:translateY(-1px)}
+.watch-card:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+.watch-card-body{display:flex;flex-direction:column;gap:2px;min-width:110px}
+.watch-card-name{font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.watch-card-code{font-size:10.5px;color:var(--faint);font-family:var(--mono);white-space:nowrap}
+.watch-card-quote{display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:78px}
+.watch-card-quote b{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.watch-card-quote span{font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+.watch-card-quote .up{color:var(--up)}
+.watch-card-quote .down{color:var(--down)}
+.watch-card-quote .flat{color:var(--muted)}
+.watch-card-remove{padding:6px 8px;border:1px solid transparent;border-radius:8px;color:var(--faint);background:transparent;cursor:pointer;line-height:1;transition:all .16s;flex:0 0 auto}
+.watch-card-remove:hover{color:var(--red);border-color:rgba(240,112,112,.25);background:rgba(240,112,112,.06)}
+.watch-card-remove:active{transform:scale(.92)}
+/* 保留旧类名兼容性 */
+.watch-item,.watch-chip,.watch-quote{display:none}
+@media(max-width:760px){
+  .watch-grid{gap:8px}
+  .watch-card{padding:8px 10px}
+  .watch-card-body{min-width:84px}
+  .watch-card-name{font-size:12px}
+  .watch-card-code{font-size:10px}
+  .watch-card-quote{min-width:64px}
+  .watch-card-quote b{font-size:13px}
+  .watch-card-quote span{font-size:10px}
+}
 .demo-link{display:inline-flex;align-items:center;gap:5px;margin-top:14px;font-size:11px;color:var(--faint);border-bottom:1px dashed var(--line-2);padding-bottom:1px}
 .demo-link:hover{color:var(--gold)}
 
