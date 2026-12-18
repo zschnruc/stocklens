@@ -183,28 +183,38 @@ function recentStocks() {
     }));
 }
 
-function watchRowHTML() {
+function watchBoardHTML() {
   const list = watchlistGet();
   if (!list.length) return '';
   const rows = list.map((s, i) => {
     const rank = i + 1;
     const isTop = rank <= 3;
-    return `<button type="button" class="watch-row" ${stockDataset(s)} data-action="watch-goto" aria-label="查看 ${esc(s.name)} 研判">
-      <span class="watch-rank ${isTop ? 'top' : ''}">${rank}</span>
-      <div class="watch-name">
+    return `<button type="button" class="board-row watch-board-row" ${stockDataset(s)} data-action="watch-goto" aria-label="查看 ${esc(s.name)} 研判">
+      <span class="br-rank ${isTop ? 'top' : ''}">${rank}</span>
+      <div class="br-name">
         <b>${esc(s.name)}</b>
         <small>${esc(s.code)}</small>
       </div>
-      <div class="watch-quote" data-wq="${esc(s.quoteKey || '')}">
+      <div class="br-quote" data-wq="${esc(s.quoteKey || '')}">
         <b class="flat">—</b><span class="flat">—</span>
       </div>
       <span class="watch-remove" data-action="watch-remove" data-market="${esc(s.market)}" data-code="${esc(s.code)}" aria-label="移除 ${esc(s.name)}">${ico('x', 'sm')}</span>
     </button>`;
   }).join('');
-  return `<div class="watch-grid" id="watchRow">
-    <span class="hot-label">自选</span>
-    ${rows}
-  </div>`;
+  return `<article class="card board-card watch-board-card">
+    <div class="board-card-head">
+      <span class="board-ico">${ico('star', 'lg')}</span>
+      <div class="board-head-main">
+        <h3>自选股</h3>
+        <span>共 ${list.length} 只 · 点击行进入研判</span>
+      </div>
+      <div class="board-update">
+        <span class="board-time" id="watchBoardTime">更新中…</span>
+        <button type="button" class="board-refresh" data-action="board-refresh" data-board="watch" aria-label="手动刷新自选股" title="手动刷新">${ico('refresh', 'sm')}</button>
+      </div>
+    </div>
+    <div class="board-list" id="watchBoardBody">${rows}</div>
+  </article>`;
 }
 
 function homeHTML() {
@@ -262,7 +272,6 @@ function homeHTML() {
             </div>`
           : ''
       }
-      ${watchRowHTML()}
       <div class="home-cta-row">
         <button class="btn primary" type="button" data-action="screener">${ico('filter', 'sm')}查看 80 分以上高分榜</button>
         <button class="btn primary etf-cta" type="button" data-action="etf-screener">${ico('layers', 'sm')}查看 80 分以上 ETF 榜</button>
@@ -274,6 +283,7 @@ function homeHTML() {
         <div class="hero-stat"><strong>4 个维度</strong><span>研报 · 盈利 · 技术 · 舆情</span></div>
         <div class="hero-stat"><strong>20 篇</strong><span>近半年最新个股研报</span></div>
       </div>
+      ${watchBoardHTML()}
     </div>
 
     <section class="home-boards" aria-labelledby="boardsTitle">
