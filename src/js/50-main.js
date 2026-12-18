@@ -2158,7 +2158,10 @@ function initEvents() {
 
 function init() {
   hydrateIcons(document);
-  syncThemeButton();
+  /* 恢复用户主题偏好：优先 localStorage，其次跟随系统，默认 dark */
+  const saved = localStorage.getItem('sl:theme');
+  const system = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  applyTheme(saved === 'light' ? 'light' : (saved === 'dark' ? 'dark' : system));
   initEvents();
   if ((location.hash || '').startsWith('#/timing')) {
     enterTimingWorkbench();
