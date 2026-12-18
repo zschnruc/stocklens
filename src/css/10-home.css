@@ -95,41 +95,6 @@ html[data-theme="light"] .suggestions{background:rgba(255,253,248,.99);box-shado
   .source-directory-row{grid-template-columns:108px auto}
 }
 
-/* 自选股速览（FR-6） — 榜单行样式 */
-.watch-grid{display:flex;flex-direction:column;gap:6px;align-items:stretch}
-.watch-row{
-  width:100%;display:grid;grid-template-columns:24px 1fr auto auto 32px;align-items:center;gap:10px;
-  padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.02);color:var(--text);
-  text-align:left;cursor:pointer;transition:all .18s;font-family:var(--sans);
-}
-.watch-row:hover{border-color:rgba(231,180,92,.35);background:rgba(231,180,92,.06);transform:translateY(-1px)}
-.watch-row:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
-.watch-row:active{transform:translateY(0);background:rgba(231,180,92,.1)}
-.watch-rank{font-family:var(--mono);font-size:12px;color:var(--faint);text-align:center}
-.watch-rank.top{color:var(--gold);font-weight:700}
-.watch-name{min-width:0;display:flex;flex-direction:column;gap:2px}
-.watch-name b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.watch-name small{font-size:10px;color:var(--faint);font-family:var(--mono);white-space:nowrap}
-.watch-quote{display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:76px;white-space:nowrap}
-.watch-quote b{font-family:var(--mono);font-size:13px;font-weight:700}
-.watch-quote span{font-size:10.5px;font-weight:600;font-variant-numeric:tabular-nums}
-.watch-quote .up{color:var(--up)}
-.watch-quote .down{color:var(--down)}
-.watch-quote .flat{color:var(--muted)}
-.watch-remove{padding:6px 8px;border:1px solid transparent;border-radius:8px;color:var(--faint);background:transparent;cursor:pointer;line-height:1;transition:all .16s;flex:0 0 auto}
-.watch-remove:hover{color:var(--red);border-color:rgba(240,112,112,.25);background:rgba(240,112,112,.06)}
-.watch-remove:active{transform:scale(.92)}
-/* 保留旧类名兼容性 */
-.watch-item,.watch-chip,.watch-quote,.watch-card,.watch-card-body,.watch-card-name,.watch-card-code,.watch-card-quote,.watch-card-remove{display:none}
-@media(max-width:760px){
-  .watch-grid{gap:5px}
-  .watch-row{padding:8px 10px;gap:8px}
-  .watch-name{min-width:60px}
-  .watch-quote{min-width:56px}
-  .watch-name b{font-size:12px}
-  .watch-quote b{font-size:12px}
-  .watch-quote span{font-size:10px}
-}
 .demo-link{display:inline-flex;align-items:center;gap:5px;margin-top:14px;font-size:11px;color:var(--faint);border-bottom:1px dashed var(--line-2);padding-bottom:1px}
 .demo-link:hover{color:var(--gold)}
 
@@ -214,129 +179,101 @@ html[data-theme="light"] .feature-card .feature-num{color:rgba(24,32,45,.07)}
   .coverage{padding:22px 20px;margin-top:44px}
 }
 
-.watch-grid{
-  display:grid;
-  grid-template-columns:repeat(3,1fr);
-  gap:10px;
-  padding:12px 14px 16px;
+/* ============================================================
+   自选股 · 独立行情看板（FR-6）
+   卡片网格集中呈现收藏标的的实时行情，与下方市场榜单视觉区分。
+   ============================================================ */
+.watch-section{margin-top:56px}
+.watch-head{
+  display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;
+  margin-bottom:20px
 }
-.watch-card-item{
-  display:flex;
-  align-items:center;
-  gap:10px;
-  padding:10px 12px;
-  border-radius:10px;
-  background:transparent;
-  color:var(--text);
-  text-align:left;
-  cursor:pointer;
-  transition:all .16s;
-  font-family:var(--sans);
-  border:none;
+.watch-head h2{font-family:var(--serif);font-size:28px;font-weight:600;letter-spacing:-.01em;margin-top:8px}
+.watch-head p{color:var(--muted);font-size:12.5px;margin-top:6px}
+.watch-head-cta{
+  display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;
+  padding:8px 13px;border:1px solid rgba(231,180,92,.28);border-radius:9px;
+  background:rgba(231,180,92,.07);color:var(--gold);font-size:11.5px;cursor:pointer;
+  font-family:var(--sans);transition:background .16s,border-color .16s,transform .16s
 }
-.watch-card-item:hover{
-  background:rgba(231,180,92,.04);
+.watch-head-cta:hover{background:rgba(231,180,92,.13);border-color:rgba(231,180,92,.45);transform:translateY(-1px)}
+.watch-head-cta:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.watch-head-cta:active{transform:translateY(0)}
+
+.watch-tiles{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px
 }
-.watch-card-item:focus-visible{
-  outline:2px solid var(--gold);
-  outline-offset:-2px;
+.watch-tile{
+  position:relative;display:flex;flex-direction:column;min-width:0;text-align:left;
+  padding:15px 15px 13px;border:1px solid var(--line);border-radius:14px;
+  background:var(--panel-solid);color:var(--text);font-family:var(--sans);cursor:pointer;
+  transition:transform .18s,border-color .18s,box-shadow .18s
 }
-.watch-card-item:active{
-  background:rgba(231,180,92,.08);
+.watch-tile:hover{
+  transform:translateY(-3px);border-color:rgba(231,180,92,.4);
+  box-shadow:0 14px 30px rgba(0,0,0,.24)
 }
-.watch-rank{
-  font-family:var(--mono);
-  font-size:12px;
-  color:var(--faint);
-  font-weight:600;
-  flex:0 0 auto;
-  width:20px;
-  text-align:center;
+.watch-tile:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.watch-tile:active{transform:translateY(-1px)}
+.watch-tile-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.watch-tile-top .badge{flex:0 0 auto}
+.watch-tile-kind{
+  min-width:0;font-size:10px;font-family:var(--mono);color:var(--faint);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
 }
-.watch-rank.top{color:var(--gold)}
-.watch-main{
-  display:flex;
-  align-items:center;
-  gap:8px;
-  flex:1;
-  min-width:0;
+.watch-tile-name{
+  display:block;margin-top:12px;font-size:15px;font-weight:600;letter-spacing:.01em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
 }
-.watch-name{
-  display:flex;
-  flex-direction:column;
-  gap:1px;
-  min-width:0;
-  flex:1;
+.watch-tile-quote{display:block;margin-top:10px}
+.watch-tile-quote b{
+  display:block;font-family:var(--mono);font-size:21px;font-weight:700;line-height:1.15;
+  font-variant-numeric:tabular-nums
 }
-.watch-name b{
-  font-size:13px;
-  font-weight:600;
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
+.watch-tile-delta{
+  display:block;margin-top:4px;font-family:var(--mono);font-size:11px;font-variant-numeric:tabular-nums
 }
-.watch-name small{
-  font-size:9.5px;
-  color:var(--faint);
-  font-family:var(--mono);
-  white-space:nowrap;
+.watch-tile-quote .up,.watch-tile-delta.up{color:var(--up)}
+.watch-tile-quote .down,.watch-tile-delta.down{color:var(--down)}
+.watch-tile-quote .flat,.watch-tile-delta.flat{color:var(--muted)}
+.watch-tile-foot{
+  display:flex;align-items:center;gap:4px;margin-top:14px;padding-top:10px;
+  border-top:1px solid var(--line);font-size:10.5px;color:var(--faint);
+  transition:color .16s
 }
-.watch-quote{
-  display:flex;
-  flex-direction:column;
-  align-items:flex-end;
-  gap:1px;
-  min-width:64px;
-  white-space:nowrap;
-  flex:0 0 auto;
+.watch-tile:hover .watch-tile-foot{color:var(--gold)}
+.watch-tile-foot .ico,.watch-tile-foot .ico svg{width:12px;height:12px}
+.watch-tile-remove{
+  position:absolute;right:10px;top:10px;z-index:1;
+  width:24px;height:24px;padding:0;display:grid;place-items:center;
+  border:1px solid transparent;border-radius:7px;color:var(--faint);
+  background:transparent;cursor:pointer;line-height:1;opacity:0;
+  transition:opacity .16s,color .16s,border-color .16s,background .16s
 }
-.watch-quote b{
-  font-family:var(--mono);
-  font-size:13px;
-  font-weight:700;
+.watch-tile:hover .watch-tile-remove,.watch-tile-remove:focus-visible{opacity:1}
+.watch-tile-remove:hover{color:var(--red);border-color:rgba(240,112,112,.28);background:rgba(240,112,112,.08)}
+.watch-tile-remove .ico,.watch-tile-remove .ico svg{width:12px;height:12px}
+
+.watch-empty{
+  display:flex;flex-direction:column;align-items:center;text-align:center;
+  padding:44px 24px
 }
-.watch-quote span{
-  font-size:10.5px;
-  font-weight:600;
-  font-variant-numeric:tabular-nums;
+.watch-empty-ico{
+  width:52px;height:52px;border-radius:14px;display:grid;place-items:center;
+  color:var(--gold);background:rgba(231,180,92,.09);border:1px solid rgba(231,180,92,.22)
 }
-.watch-quote .up{color:var(--up)}
-.watch-quote .down{color:var(--down)}
-.watch-quote .flat{color:var(--muted)}
-.watch-remove{
-  flex:0 0 auto;
-  padding:6px;
-  border:1px solid transparent;
-  border-radius:8px;
-  color:var(--faint);
-  background:transparent;
-  cursor:pointer;
-  line-height:1;
-  transition:all .16s;
-  display:flex;
-  align-items:center;
-  justify-content:center;
+.watch-empty h3{margin-top:16px;font-family:var(--serif);font-size:18px;font-weight:600}
+.watch-empty p{max-width:420px;margin-top:8px;color:var(--muted);font-size:12px;line-height:1.8}
+.watch-empty .btn{margin-top:18px}
+
+@media(max-width:1080px){
+  .watch-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
-.watch-remove:hover{
-  color:var(--red);
-  border-color:rgba(240,112,112,.25);
-  background:rgba(240,112,112,.06);
+@media(max-width:860px){
+  .watch-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .watch-section{margin-top:44px}
 }
-.watch-remove:active{transform:scale(.9)}
-@media(max-width:760px){
-  .watch-board-card{max-width:100%;margin:24px auto 0}
-  .watch-grid{
-    grid-template-columns:repeat(2,1fr);
-    gap:10px;
-    padding:10px 14px 16px;
-  }
-  .watch-card-item{
-    padding:9px 10px;
-    gap:8px;
-  }
-  .watch-name{min-width:36px}
-  .watch-quote{min-width:48px}
-  .watch-name b{font-size:12px}
-  .watch-quote b{font-size:12px}
-  .watch-quote span{font-size:10px}
+@media(max-width:520px){
+  .watch-head-cta{width:100%;justify-content:center}
+  .watch-tiles{grid-template-columns:1fr}
 }
