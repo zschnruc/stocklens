@@ -276,8 +276,8 @@ function homeHTML() {
 
       <div class="hero-stats">
         <div class="hero-stat"><strong>5 类市场</strong><span>A 股 · 港股 · 美股 · 加密 · 商品</span></div>
-        <div class="hero-stat"><strong>4 个维度</strong><span>研报 · 盈利 · 技术 · 舆情</span></div>
-        <div class="hero-stat"><strong>20 篇</strong><span>近半年最新个股研报</span></div>
+        <div class="hero-stat"><strong>5 个维度</strong><span>研报 · 盈利 · 技术 · 舆情 · 风险</span></div>
+        <div class="hero-stat"><strong>多篇</strong><span>近半年最新个股研报</span></div>
       </div>
       ${watchBoardHTML()}
     </div>
