@@ -28,7 +28,7 @@ function compactJs(code) {
     if (!pendingWS) return;
     pendingWS = false;
     const last = out.slice(-1);
-    if ('{;}:,()[]'.includes(last)) return;
+    if ('{;}:,'.includes(last)) return;
     out += ' ';
   }
 
@@ -152,7 +152,7 @@ function compactCss(code) {
     if (!pendingWS) return;
     pendingWS = false;
     const last = out.slice(-1);
-    if ('{;}:,()[]'.includes(last)) return;
+    if ('{;}:,'.includes(last)) return;
     out += ' ';
   }
 
