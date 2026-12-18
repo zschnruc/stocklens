@@ -22,24 +22,20 @@ function compactJs(code) {
   let out = '';
   let i = 0;
   const n = code.length;
-  let atLineStart = true;
-  let blankRun = 0;
+  let pendingWS = false;
 
-  function emitCode(c) {
-    if (c === '\n') {
-      if (!(atLineStart && blankRun >= 1)) out += '\n';
-      atLineStart = true;
-      blankRun++;
-    } else {
-      out += c;
-      atLineStart = false;
-      blankRun = 0;
-    }
+  function flushWS() {
+    if (!pendingWS) return;
+    pendingWS = false;
+    const last = out.slice(-1);
+    if ('{;}:,('.includes(last)) return;
+    out += ' ';
   }
+
   function emitRaw(c) {
     out += c;
-    if (c === '\n') { atLineStart = true; blankRun++; }
   }
+
   function scanString(q) {
     while (i < n) {
       const ch = code[i++];
@@ -78,18 +74,69 @@ function compactJs(code) {
     const c2 = code[i + 1];
 
     if (c === '/' && c2 === '*') {
+      flushWS();
       const e = code.indexOf('*/', i + 2);
       i = e < 0 ? n : e + 2;
       continue;
     }
     if (c === '/' && c2 === '/') {
+      flushWS();
       while (i < n && code[i] !== '\n') i++;
       continue;
     }
-    if (c === "'" || c === '"') { emitRaw(c); i++; scanString(c); continue; }
-    if (c === '`') { emitRaw(c); i++; scanTemplate(); continue; }
-    if (atLineStart && (c === ' ' || c === '\t')) { i++; continue; }
-    emitCode(c);
+    if (c === "'" || c === '"') {
+      flushWS();
+      emitRaw(c);
+      i++;
+      scanString(c);
+      continue;
+    }
+    if (c === '`') {
+      flushWS();
+      emitRaw(c);
+      i++;
+      scanTemplate();
+      continue;
+    }
+
+    if (c === ' ' || c === '\t' || c === '\n' || c === '\r') {
+      pendingWS = true;
+      i++;
+      continue;
+    }
+
+    if (c === '}' || c === ';') {
+      pendingWS = false;
+      out += c;
+      i++;
+      continue;
+    }
+
+    if (c === '{') {
+      pendingWS = false;
+      out += c;
+      i++;
+      continue;
+    }
+
+    if (c === ':') {
+      flushWS();
+      out += c;
+      pendingWS = false;
+      i++;
+      continue;
+    }
+
+    if (c === ',') {
+      flushWS();
+      out += c;
+      pendingWS = false;
+      i++;
+      continue;
+    }
+
+    flushWS();
+    out += c;
     i++;
   }
   return out;
@@ -99,16 +146,29 @@ function compactCss(code) {
   let out = '';
   let i = 0;
   const n = code.length;
-  let atLineStart = true;
+  let pendingWS = false;
+
+  function flushWS() {
+    if (!pendingWS) return;
+    pendingWS = false;
+    const last = out.slice(-1);
+    if ('{;}:,'.includes(last)) return;
+    out += ' ';
+  }
+
   while (i < n) {
     const c = code[i];
     const c2 = code[i + 1];
+
     if (c === '/' && c2 === '*') {
+      flushWS();
       const e = code.indexOf('*/', i + 2);
       i = e < 0 ? n : e + 2;
       continue;
     }
+
     if (c === "'" || c === '"') {
+      flushWS();
       const q = c;
       out += c;
       i++;
@@ -120,9 +180,45 @@ function compactCss(code) {
       }
       continue;
     }
-    if (atLineStart && (c === ' ' || c === '\t')) { i++; continue; }
+
+    if (c === ' ' || c === '\t' || c === '\n' || c === '\r') {
+      pendingWS = true;
+      i++;
+      continue;
+    }
+
+    if (c === '}' || c === ';') {
+      pendingWS = false;
+      out += c;
+      i++;
+      continue;
+    }
+
+    if (c === '{') {
+      pendingWS = false;
+      out += c;
+      i++;
+      continue;
+    }
+
+    if (c === ':') {
+      flushWS();
+      out += c;
+      pendingWS = false;
+      i++;
+      continue;
+    }
+
+    if (c === ',') {
+      flushWS();
+      out += c;
+      pendingWS = false;
+      i++;
+      continue;
+    }
+
+    flushWS();
     out += c;
-    atLineStart = c === '\n';
     i++;
   }
   return out;
@@ -138,9 +234,9 @@ function readDir(dir, ext) {
     .map((f) => {
       const raw = fs.readFileSync(path.join(full, f), 'utf8');
       const body = ext === '.js' ? compactJs(raw) : compactCss(raw);
-      return `/* ===== ${dir}/${f} ===== */\n${body}`;
+      return `/* ${dir}/${f} */\n${body}`;
     })
-    .join('\n\n');
+    .join('\n');
 }
 
 /* ------------------------------------------------------------
