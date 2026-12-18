@@ -201,7 +201,7 @@ function watchBoardHTML() {
       <span class="watch-remove" data-action="watch-remove" data-market="${esc(s.market)}" data-code="${esc(s.code)}" aria-label="移除 ${esc(s.name)}">${ico('x', 'sm')}</span>
     </button>`;
   }).join('');
-  return `<div class="watch-board-card">
+  return `<article class="card board-card watch-board-card">
     <div class="board-card-head">
       <span class="board-ico">${ico('star', 'lg')}</span>
       <div class="board-head-main">
@@ -209,8 +209,8 @@ function watchBoardHTML() {
         <span>共 ${list.length} 只 · 点击行进入研判</span>
       </div>
     </div>
-    <div class="watch-grid" id="watchBoardBody">${rows}</div>
-  </div>`;
+    <div class="board-list" id="watchBoardBody">${rows}</div>
+  </article>`;
 }
 
 function homeHTML() {
