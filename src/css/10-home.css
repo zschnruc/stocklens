@@ -214,13 +214,19 @@ html[data-theme="light"] .feature-card .feature-num{color:rgba(24,32,45,.07)}
   .coverage{padding:22px 20px;margin-top:44px}
 }
 
-/* 自选股板块：与上方统计卡片宽度对齐，无卡片外框，适当留白 */
-.watch-board-card{max-width:760px;margin:0 auto}
+/* 自选股板块：与上方统计卡片宽度对齐，采用 card board-card 容器 */
+.watch-board-card{
+  max-width:760px;
+  margin:30px auto 0;
+}
+.watch-board-card .board-card-head{
+  padding:2px 14px 12px;
+}
 .watch-grid{
   display:grid;
   grid-template-columns:repeat(3,1fr);
   gap:12px;
-  padding-top:8px;
+  padding:10px 14px 16px;
 }
 .watch-card-item{
   display:flex;
@@ -319,11 +325,11 @@ html[data-theme="light"] .feature-card .feature-num{color:rgba(24,32,45,.07)}
 }
 .watch-remove:active{transform:scale(.9)}
 @media(max-width:760px){
-  .watch-board-card{max-width:100%}
+  .watch-board-card{max-width:100%;margin:24px auto 0}
   .watch-grid{
     grid-template-columns:repeat(2,1fr);
     gap:10px;
-    padding-top:6px;
+    padding:10px 14px 16px;
   }
   .watch-card-item{
     padding:9px 10px;
