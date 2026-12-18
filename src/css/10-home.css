@@ -213,3 +213,13 @@ html[data-theme="light"] .feature-card .feature-num{color:rgba(24,32,45,.07)}
   .feature-card{min-height:0}
   .coverage{padding:22px 20px;margin-top:44px}
 }
+
+/* 自选股板块：与上方统计卡片宽度对齐，移除刷新按钮 */
+.watch-board-card{max-width:760px;margin:0 auto}
+.watch-board-row{grid-template-columns:24px 1fr auto 64px 32px}
+.watch-score{min-width:48px;text-align:right;font-family:var(--mono);font-size:12px;color:var(--muted);font-weight:600}
+@media(max-width:760px){
+  .watch-board-card{max-width:100%}
+  .watch-board-row{grid-template-columns:22px 1fr auto 56px 32px}
+  .watch-score{font-size:11px}
+}

@@ -198,6 +198,7 @@ function watchBoardHTML() {
       <div class="br-quote" data-wq="${esc(s.quoteKey || '')}">
         <b class="flat">—</b><span class="flat">—</span>
       </div>
+      <span class="watch-score">—</span>
       <span class="watch-remove" data-action="watch-remove" data-market="${esc(s.market)}" data-code="${esc(s.code)}" aria-label="移除 ${esc(s.name)}">${ico('x', 'sm')}</span>
     </button>`;
   }).join('');
@@ -207,10 +208,6 @@ function watchBoardHTML() {
       <div class="board-head-main">
         <h3>自选股</h3>
         <span>共 ${list.length} 只 · 点击行进入研判</span>
-      </div>
-      <div class="board-update">
-        <span class="board-time" id="watchBoardTime">更新中…</span>
-        <button type="button" class="board-refresh" data-action="board-refresh" data-board="watch" aria-label="手动刷新自选股" title="手动刷新">${ico('refresh', 'sm')}</button>
       </div>
     </div>
     <div class="board-list" id="watchBoardBody">${rows}</div>
