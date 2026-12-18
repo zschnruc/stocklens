@@ -214,19 +214,11 @@ html[data-theme="light"] .feature-card .feature-num{color:rgba(24,32,45,.07)}
   .coverage{padding:22px 20px;margin-top:44px}
 }
 
-/* 自选股板块：与上方统计卡片宽度对齐，采用 card board-card 容器 */
-.watch-board-card{
-  max-width:760px;
-  margin:30px auto 0;
-}
-.watch-board-card .board-card-head{
-  padding:2px 14px 12px;
-}
 .watch-grid{
   display:grid;
   grid-template-columns:repeat(3,1fr);
-  gap:12px;
-  padding:10px 14px 16px;
+  gap:10px;
+  padding:12px 14px 16px;
 }
 .watch-card-item{
   display:flex;
@@ -254,30 +246,37 @@ html[data-theme="light"] .feature-card .feature-num{color:rgba(24,32,45,.07)}
 }
 .watch-rank{
   font-family:var(--mono);
-  font-size:13px;
+  font-size:12px;
   color:var(--faint);
   font-weight:600;
   flex:0 0 auto;
-  width:22px;
+  width:20px;
   text-align:center;
 }
 .watch-rank.top{color:var(--gold)}
+.watch-main{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex:1;
+  min-width:0;
+}
 .watch-name{
   display:flex;
   flex-direction:column;
-  gap:2px;
+  gap:1px;
   min-width:0;
   flex:1;
 }
 .watch-name b{
-  font-size:14px;
+  font-size:13px;
   font-weight:600;
   white-space:nowrap;
   overflow:hidden;
   text-overflow:ellipsis;
 }
 .watch-name small{
-  font-size:10px;
+  font-size:9.5px;
   color:var(--faint);
   font-family:var(--mono);
   white-space:nowrap;
@@ -286,18 +285,18 @@ html[data-theme="light"] .feature-card .feature-num{color:rgba(24,32,45,.07)}
   display:flex;
   flex-direction:column;
   align-items:flex-end;
-  gap:2px;
-  min-width:72px;
+  gap:1px;
+  min-width:64px;
   white-space:nowrap;
   flex:0 0 auto;
 }
 .watch-quote b{
   font-family:var(--mono);
-  font-size:14px;
+  font-size:13px;
   font-weight:700;
 }
 .watch-quote span{
-  font-size:11px;
+  font-size:10.5px;
   font-weight:600;
   font-variant-numeric:tabular-nums;
 }
@@ -306,9 +305,9 @@ html[data-theme="light"] .feature-card .feature-num{color:rgba(24,32,45,.07)}
 .watch-quote .flat{color:var(--muted)}
 .watch-remove{
   flex:0 0 auto;
-  padding:8px;
+  padding:6px;
   border:1px solid transparent;
-  border-radius:10px;
+  border-radius:8px;
   color:var(--faint);
   background:transparent;
   cursor:pointer;
@@ -335,9 +334,9 @@ html[data-theme="light"] .feature-card .feature-num{color:rgba(24,32,45,.07)}
     padding:9px 10px;
     gap:8px;
   }
-  .watch-name{min-width:40px}
-  .watch-quote{min-width:52px}
-  .watch-name b{font-size:13px}
-  .watch-quote b{font-size:13px}
+  .watch-name{min-width:36px}
+  .watch-quote{min-width:48px}
+  .watch-name b{font-size:12px}
+  .watch-quote b{font-size:12px}
   .watch-quote span{font-size:10px}
 }
