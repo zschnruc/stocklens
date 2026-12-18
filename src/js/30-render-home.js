@@ -186,18 +186,20 @@ function recentStocks() {
 function watchRowHTML() {
   const list = watchlistGet();
   if (!list.length) return '';
-  return `<div class="watch-row" id="watchRow">
+  return `<div class="watch-grid" id="watchRow">
     <span class="hot-label">自选</span>
     ${list
       .map(
-        (s) => `<div class="watch-item">
-      <button type="button" class="hot-chip watch-chip" ${stockDataset(s)}>${esc(s.name)}<span class="watch-quote" data-wq="${esc(
-          s.quoteKey || ''
-        )}"><span class="skeleton" style="width:64px;height:10px"></span></span></button>
-      <button type="button" class="watch-remove" data-action="watch-remove" data-market="${esc(s.market)}" data-code="${esc(
-          s.code
-        )}" aria-label="移除 ${esc(s.name)}">${ico('x', 'sm')}</button>
-    </div>`
+        (s) => `<article class="watch-card" ${stockDataset(s)}>
+        <div class="watch-card-body">
+          <div class="watch-card-name">${esc(s.name)}</div>
+          <div class="watch-card-code">${esc(s.code)}</div>
+        </div>
+        <div class="watch-card-quote" data-wq="${esc(s.quoteKey || '')}">
+          <b class="flat">—</b><span class="flat">—</span>
+        </div>
+        <button type="button" class="watch-card-remove" data-action="watch-remove" data-market="${esc(s.market)}" data-code="${esc(s.code)}" aria-label="移除 ${esc(s.name)}">${ico('x', 'sm')}</button>
+      </article>`
       )
       .join('')}
   </div>`;
