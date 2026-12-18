@@ -1,7 +1,7 @@
 /* ============================================================
    大宗商品数据层（轻量版）
    行情：腾讯财经 hf_* 商品批量接口（GBK，CORS *）
-   K 线：新浪外盘期货日线（周/月由日线本地聚合；分钟线暂无免费源）
+   K 线：新浪外盘期货日线（周/月由日线本地聚合）；分钟线走腾讯 mkline（hf_* 代码，m60/m15/m5）
    首批 6 个品种：黄金 / 白银 / WTI / 布伦特 / 铜 / 天然气
    本模块不生成综合评分，只提供行情、K 线与技术研判所需数据。
    ============================================================ */
@@ -259,6 +259,43 @@ function getCommodityQuote(stock, force = false) {
 
 /* ---------------- K 线 ---------------- */
 
+/* 腾讯分钟线周期映射（商品走 hf_* 代码，与股票 mkline 链路隔离） */
+const COMMODITY_MIN_PERIOD = { '60m': 'm60', '15m': 'm15', '5m': 'm5' };
+
+/* 腾讯分钟线：行结构 [YYYYMMDDHHMM, 开, 收, 高, 低, 量, {}, 换手]，列序与日线一致。
+   时间转成带空格的 `YYYY-MM-DD HH:MM`，图表横轴直接可读。 */
+function parseCommodityMinKlines(rows) {
+  return (Array.isArray(rows) ? rows : [])
+    .map((row) => {
+      const t = String(row[0] || '');
+      const date = t.length >= 12
+        ? `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)} ${t.slice(8, 10)}:${t.slice(10, 12)}`
+        : t;
+      return {
+        date,
+        open: num(row[1]),
+        close: num(row[2]),
+        high: num(row[3]),
+        low: num(row[4]),
+        volume: num(row[5], 0),
+      };
+    })
+    .filter((r) => Number.isFinite(r.close) && r.date);
+}
+
+/* 商品分钟线走腾讯 mkline（hf_GC / hf_SI 等代码，m60/m15/m5 周期名） */
+async function fetchCommodityMinKline(def, period, count) {
+  const mp = COMMODITY_MIN_PERIOD[period];
+  if (!mp) throw new Error('不支持的商品分钟周期');
+  const key = def.tencent; /* hf_GC 等 */
+  const url = `https://ifzq.gtimg.cn/appstock/app/kline/mkline?param=${encodeURIComponent(key)},${mp},,${count}`;
+  const data = await fetchJSON(url, { timeout: 15000 });
+  const block = data && data.data && (data.data[key] || Object.values(data.data)[0]);
+  const points = parseCommodityMinKlines(block && block[mp]);
+  if (points.length < 5) throw new Error('商品分钟线数据不足');
+  return points;
+}
+
 /* 新浪外盘期货日线列序：date/open/high/low/close/volume（与腾讯日线的开收高低量不同） */
 function parseSinaFuturesDaily(rows) {
   return (Array.isArray(rows) ? rows : [])
@@ -309,8 +346,18 @@ function getCommodityKline(stock, period = 'day') {
   const p = normalizeKlinePeriod(period);
   const count = KLINE_COUNT[p] || 320;
   return cached(`commodity:kline:${p}:${def.key}`, klineTtl(p), async () => {
-    /* 新浪外盘期货只提供日线，分钟线无免费替代源，明确降级 */
-    if (isIntradayPeriod(p)) throw new Error('商品分钟线暂不可用，请切换日/周/月');
+    if (isIntradayPeriod(p)) {
+      /* 商品分钟线走腾讯 mkline（hf_* 代码，m60/m15/m5 周期名） */
+      const points = await fetchCommodityMinKline(def, p, count);
+      return {
+        key: 'commodity:' + def.key,
+        period: p,
+        points,
+        metrics: null,
+        source: '腾讯财经',
+      };
+    }
+    /* 新浪外盘期货只提供日线，周/月由日线本地聚合 */
     const varName = '__sl_fut_' + Math.random().toString(36).slice(2, 9);
     const symbol = encodeURIComponent(def.sina || def.code);
     const url = `https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20${varName}=/GlobalFuturesService.getGlobalFuturesDailyKLine?symbol=${symbol}`;

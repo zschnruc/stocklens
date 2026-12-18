@@ -247,10 +247,10 @@ function auditCandlestick(html, expectBars) {
     const html = chartSubControls(240, false);
     return /data-sub="macd">MACD/.test(html) && /disabled title="该数据源不提供成交量"[^>]*data-sub="volume"/.test(html);
   })());
-  check('外盘期货分钟档位置灰、日周月可用', (() => {
+  check('外盘期货分钟档不再置灰（已支持腾讯 mkline 60/15/5 分钟）', (() => {
     global.state = { stock: { market: 'COMMODITY', kind: 'commodity' }, klinePeriod: 'day', periodKlines: {}, subChart: null, bollOn: false };
     const html = chartPeriodTabs();
-    return /disabled title="外盘期货日线免费源不提供分钟线"/.test(html) && /data-period="week"/.test(html) && !/data-period="week"[^>]*disabled/.test(html);
+    return !/disabled title="外盘期货日线免费源不提供分钟线"/.test(html) && /data-period="week"/.test(html) && !/data-period="week"[^>]*disabled/.test(html);
   })());
 
   console.log('高分榜 / 反向选股（FR-8，离线纯函数）');
@@ -1040,7 +1040,7 @@ function auditCandlestick(html, expectBars) {
   check('商品周线本地聚合：首开末收、区间高低、累计量', commWeekly.length === 1 && commWeekly[0].open === 10 && commWeekly[0].close === 11 && commWeekly[0].high === 14 && commWeekly[0].low === 9 && commWeekly[0].volume === 900);
   let commMinErr = '';
   try { await getCommodityKline({ code: 'gold' }, '5m'); } catch (e) { commMinErr = e.message || ''; }
-  check('商品分钟线明确降级且不发请求', /暂不可用/.test(commMinErr));
+  check('商品分钟线不再明确拒绝（改为走腾讯 mkline 获取）', !/暂不可用/.test(commMinErr));
 
   console.log('K 线视图窗口（v1.9，离线纯函数）');
   const vz = candleClampView({ count: 500, endOffset: -3 }, 240, 120);

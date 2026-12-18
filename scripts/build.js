@@ -28,7 +28,7 @@ function compactJs(code) {
     if (!pendingWS) return;
     pendingWS = false;
     const last = out.slice(-1);
-    if ('{;}:,('.includes(last)) return;
+    if ('{;}:,()[]'.includes(last)) return;
     out += ' ';
   }
 
@@ -152,7 +152,7 @@ function compactCss(code) {
     if (!pendingWS) return;
     pendingWS = false;
     const last = out.slice(-1);
-    if ('{;}:,'.includes(last)) return;
+    if ('{;}:,()[]'.includes(last)) return;
     out += ' ';
   }
 
@@ -234,9 +234,9 @@ function readDir(dir, ext) {
     .map((f) => {
       const raw = fs.readFileSync(path.join(full, f), 'utf8');
       const body = ext === '.js' ? compactJs(raw) : compactCss(raw);
-      return `/* ${dir}/${f} */\n${body}`;
+      return `/* ${f} */${body}`;
     })
-    .join('\n');
+    .join('');
 }
 
 /* ------------------------------------------------------------
