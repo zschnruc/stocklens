@@ -95,34 +95,40 @@ html[data-theme="light"] .suggestions{background:rgba(255,253,248,.99);box-shado
   .source-directory-row{grid-template-columns:108px auto}
 }
 
-/* 自选股速览（FR-6） */
-.watch-grid{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}
-.watch-card{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03);color:var(--text);transition:all .18s;cursor:pointer}
-.watch-card:hover{border-color:rgba(231,180,92,.35);background:rgba(231,180,92,.06);transform:translateY(-1px)}
-.watch-card:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
-.watch-card-body{display:flex;flex-direction:column;gap:2px;min-width:110px}
-.watch-card-name{font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.watch-card-code{font-size:10.5px;color:var(--faint);font-family:var(--mono);white-space:nowrap}
-.watch-card-quote{display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:78px}
-.watch-card-quote b{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
-.watch-card-quote span{font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
-.watch-card-quote .up{color:var(--up)}
-.watch-card-quote .down{color:var(--down)}
-.watch-card-quote .flat{color:var(--muted)}
-.watch-card-remove{padding:6px 8px;border:1px solid transparent;border-radius:8px;color:var(--faint);background:transparent;cursor:pointer;line-height:1;transition:all .16s;flex:0 0 auto}
-.watch-card-remove:hover{color:var(--red);border-color:rgba(240,112,112,.25);background:rgba(240,112,112,.06)}
-.watch-card-remove:active{transform:scale(.92)}
+/* 自选股速览（FR-6） — 榜单行样式 */
+.watch-grid{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.watch-row{
+  width:100%;display:grid;grid-template-columns:24px 1fr auto auto 32px;align-items:center;gap:10px;
+  padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.02);color:var(--text);
+  text-align:left;cursor:pointer;transition:all .18s;font-family:var(--sans);
+}
+.watch-row:hover{border-color:rgba(231,180,92,.35);background:rgba(231,180,92,.06);transform:translateY(-1px)}
+.watch-row:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+.watch-row:active{transform:translateY(0);background:rgba(231,180,92,.1)}
+.watch-rank{font-family:var(--mono);font-size:12px;color:var(--faint);text-align:center}
+.watch-rank.top{color:var(--gold);font-weight:700}
+.watch-name{min-width:0;display:flex;flex-direction:column;gap:2px}
+.watch-name b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.watch-name small{font-size:10px;color:var(--faint);font-family:var(--mono);white-space:nowrap}
+.watch-quote{display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:76px;white-space:nowrap}
+.watch-quote b{font-family:var(--mono);font-size:13px;font-weight:700}
+.watch-quote span{font-size:10.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.watch-quote .up{color:var(--up)}
+.watch-quote .down{color:var(--down)}
+.watch-quote .flat{color:var(--muted)}
+.watch-remove{padding:6px 8px;border:1px solid transparent;border-radius:8px;color:var(--faint);background:transparent;cursor:pointer;line-height:1;transition:all .16s;flex:0 0 auto}
+.watch-remove:hover{color:var(--red);border-color:rgba(240,112,112,.25);background:rgba(240,112,112,.06)}
+.watch-remove:active{transform:scale(.92)}
 /* 保留旧类名兼容性 */
-.watch-item,.watch-chip,.watch-quote{display:none}
+.watch-item,.watch-chip,.watch-quote,.watch-card,.watch-card-body,.watch-card-name,.watch-card-code,.watch-card-quote,.watch-card-remove{display:none}
 @media(max-width:760px){
-  .watch-grid{gap:8px}
-  .watch-card{padding:8px 10px}
-  .watch-card-body{min-width:84px}
-  .watch-card-name{font-size:12px}
-  .watch-card-code{font-size:10px}
-  .watch-card-quote{min-width:64px}
-  .watch-card-quote b{font-size:13px}
-  .watch-card-quote span{font-size:10px}
+  .watch-grid{gap:5px}
+  .watch-row{padding:8px 10px;gap:8px}
+  .watch-name{min-width:60px}
+  .watch-quote{min-width:56px}
+  .watch-name b{font-size:12px}
+  .watch-quote b{font-size:12px}
+  .watch-quote span{font-size:10px}
 }
 .demo-link{display:inline-flex;align-items:center;gap:5px;margin-top:14px;font-size:11px;color:var(--faint);border-bottom:1px dashed var(--line-2);padding-bottom:1px}
 .demo-link:hover{color:var(--gold)}
