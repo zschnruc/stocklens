@@ -1483,10 +1483,14 @@ function switchKlinePeriod(period) {
       /* 手动切换补齐的周/月数据同样参与择时共振：重绘状态卡 */
       if (state.technical) updateTechnicalSection(state.technical);
     })
-    .catch(() => {
+    .catch((err) => {
       /* FR-3.6：周/月获取失败降级回日K */
       if (token !== state.token) return;
-      toast(`${KLINE_PERIOD_META[p] || 'K 线'}数据获取失败，已切回日K`, 'error');
+      const isCommodity = state.stock && (state.stock.market === 'COMMODITY' || state.stock.kind === 'commodity');
+      const msg = isCommodity && isIntradayPeriod(p)
+        ? `商品${KLINE_PERIOD_META[p] || p}暂无免费分钟线，已切回日线`
+        : `${KLINE_PERIOD_META[p] || 'K 线'}数据获取失败，已切回日K`;
+      toast(msg, 'error');
       state.klinePeriod = 'day';
       if (dayK) updateChart(dayK);
       else updateChart(null);
