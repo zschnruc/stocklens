@@ -321,13 +321,12 @@ function renderScoreCard(score, createdAt) {
   </aside>`;
 }
 
-/* 周期切换：没有免费分钟源的市场（外盘期货 / 港股 / 美股）把分钟档位置灰，
-   避免点了才报错、还把已有 K 线清掉 */
+/* 周期切换：没有免费分钟源的市场（港股 / 美股 / 北交所）把分钟档位置灰，
+   避免点了才报错、还把已有 K 线清掉。外盘期货商品分钟线已走腾讯 mkline 支持。 */
 function klinePeriodBlocked(period) {
   if (!isIntradayPeriod(period)) return '';
   const s = state.stock || {};
   const market = s.market || '';
-  if (s.kind === 'commodity' || market === 'COMMODITY') return '外盘期货日线免费源不提供分钟线';
   if (market === 'HK' || market === 'US') return '港美股暂无免费分钟线';
   if (s.kind !== 'coin' && aSharePrefix(s.code || '') === 'bj') return '北交所暂无免费分钟线';
   return '';

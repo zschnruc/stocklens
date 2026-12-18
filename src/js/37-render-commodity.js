@@ -26,7 +26,7 @@ function commodityShell(stock) {
 
     <div id="overviewArea">
       <div id="chartSlot">${loadingCard('正在绘制商品 K 线…', 2)}</div>
-      <p class="inline-note commodity-inline">K 线来自新浪财经外盘期货连续合约，价格为 USD 计价；连续合约会随主力换月跳空，长周期比较时需注意移仓影响。外盘日线不提供成交量，因此量价维度不计入研判。</p>
+      <p class="inline-note commodity-inline">K 线来自新浪财经外盘期货连续合约（日/周/月）与腾讯财经 mkline（60/15/5 分钟），价格为 USD 计价；连续合约会随主力换月跳空，长周期比较时需注意移仓影响。外盘日线不提供成交量，因此量价维度不计入研判。</p>
     </div>
 
     <section class="section-block" id="technical">
@@ -38,7 +38,7 @@ function commodityShell(stock) {
       ${sectionHead('03', '数据边界', '本页只做公开行情与技术面的研究整理')}
       <article class="card commodity-limits">
         <div class="commodity-limit-grid">
-          <div><b>已提供</b><span>实时行情（腾讯财经）· 日/周/月 K 线（新浪财经）· 技术研判（本地计算，量价维度因无成交量自动跳过）</span></div>
+          <div><b>已提供</b><span>实时行情（腾讯财经）· 日/周/月 K 线（新浪财经）· 60/15/5 分钟 K 线（腾讯财经）· 技术研判（本地计算，量价维度因无成交量自动跳过）</span></div>
           <div><b>暂不提供</b><span>库存数据（EIA / LME）· CFTC 持仓报告 · 期限结构曲线 · 商品专属综合评分</span></div>
           <div><b>为什么</b><span>上述数据缺少稳定且允许浏览器直连的免费来源，缺失时明确标注，不用估算值填充。</span></div>
         </div>
