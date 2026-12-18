@@ -300,12 +300,14 @@ function syncTopbar(route) {
   const etfScreenerBtn = $('#topEtfScreenerBtn');
   const timingBtn = $('#topTimingBtn');
   const pickerBtn = $('#topPickerBtn');
+  const strategyBtn = $('#topStrategyBtn');
   if (topSearch) topSearch.hidden = route !== 'analysis';
   if (printBtn) printBtn.hidden = route !== 'analysis';
   if (screenerBtn) screenerBtn.classList.toggle('active', route === 'screener');
   if (etfScreenerBtn) etfScreenerBtn.classList.toggle('active', route === 'etf-screener');
   if (timingBtn) timingBtn.classList.toggle('active', route === 'timing');
   if (pickerBtn) pickerBtn.classList.toggle('active', route === 'picker');
+  if (strategyBtn) strategyBtn.classList.toggle('active', route === 'strategy');
   document.body.dataset.route = route;
 }
 
@@ -349,6 +351,12 @@ function addRecent(stock) {
 
 /* ---------------- routing ---------------- */
 function routeFromHash() {
+  if ((location.hash || '').startsWith('#/strategy')) {
+    state.pendingStock = null;
+    ++state.token;
+    enterStrategy();
+    return;
+  }
   if ((location.hash || '').startsWith('#/timing')) {
     state.pendingStock = null;
     ++state.token;
@@ -608,6 +616,19 @@ function syncScreenerButtons(running) {
   }
   if (stopBtn) stopBtn.hidden = !running;
   if (prog) prog.hidden = !running;
+}
+
+/* ---------------- 融合策略速查手册编排 ---------------- */
+function goStrategy() {
+  if ((location.hash || '') === '#/strategy') {
+    enterStrategy();
+  } else {
+    location.hash = '#/strategy';
+  }
+}
+
+function enterStrategy() {
+  renderStrategyPage();
 }
 
 /* ---------------- 择时工作台（方案 C：自选股批量共振）编排 ---------------- */
@@ -1999,6 +2020,21 @@ function handleClick(e) {
       openStockTab(HOT_STOCKS[0], e);
       return;
     }
+    if (action === 'strategy') {
+      e.preventDefault();
+      goStrategy();
+      return;
+    }
+    if (action === 'strategy-variant') {
+      e.preventDefault();
+      switchStrategyVariant(actionEl.dataset.variant);
+      return;
+    }
+    if (action === 'strategy-reset-checks') {
+      e.preventDefault();
+      resetStrategyChecks();
+      return;
+    }
     if (action === 'timing-workbench') {
       e.preventDefault();
       goTimingWorkbench();
@@ -2143,6 +2179,10 @@ function initEvents() {
       if (state.etfScreener.running) stopEtfScreener();
       toast(`候选池已切换，请点击「开始扫描」重新获取`, 'info');
     }
+    const strategyCheck = e.target && e.target.closest && e.target.closest('[data-strategy-check]');
+    if (strategyCheck) {
+      toggleStrategyCheck(strategyCheck.dataset.strategyCheck, strategyCheck.checked);
+    }
   });
   document.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && String(e.key).toLowerCase() === 'k') {
@@ -2177,6 +2217,10 @@ function init() {
   const system = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   applyTheme(saved === 'light' ? 'light' : (saved === 'dark' ? 'dark' : system));
   initEvents();
+  if ((location.hash || '').startsWith('#/strategy')) {
+    enterStrategy();
+    return;
+  }
   if ((location.hash || '').startsWith('#/timing')) {
     enterTimingWorkbench();
     return;
