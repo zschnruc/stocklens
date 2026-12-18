@@ -183,34 +183,61 @@ function recentStocks() {
     }));
 }
 
+/* ============================================================
+   自选股 · 独立行情看板（FR-6）
+   以卡片网格集中呈现用户收藏标的的实时行情，与市场榜单视觉区分。
+   数据层（watchlistGet/Toggle/Remove）在 50-main.js 中复用，不在本区块改动。
+   ============================================================ */
 function watchBoardHTML() {
   const list = watchlistGet();
-  if (!list.length) return '';
-  const rows = list.map((s, i) => {
-    const rank = i + 1;
-    const isTop = rank <= 3;
-    return `<button type="button" class="watch-card-item" ${stockDataset(s)} data-action="watch-goto" aria-label="查看 ${esc(s.name)} 研判">
-      <span class="watch-rank ${isTop ? 'top' : ''}">${rank}</span>
-      <div class="watch-name">
-        <b>${esc(s.name)}</b>
-        <small>${esc(s.code)}</small>
+  if (!list.length) {
+    return `<section class="watch-section" aria-labelledby="watchTitle">
+      <div class="watch-head">
+        <div>
+          <div class="section-kicker">我的关注</div>
+          <h2 id="watchTitle">自选股行情看板</h2>
+          <p>在个股研判页点击右上角星标收藏，标的会集中出现在这里，实时跟踪价格与涨跌。</p>
+        </div>
+        <button type="button" class="watch-head-cta" data-action="screener">${ico('filter', 'sm')}去高分榜选股</button>
       </div>
-      <div class="watch-quote" data-wq="${esc(s.quoteKey || '')}">
-        <b class="flat">—</b><span class="flat">—</span>
+      <div class="watch-empty card">
+        <span class="watch-empty-ico">${ico('star', 'lg')}</span>
+        <h3>还没有自选股</h3>
+        <p>搜索任意股票进入研判页，点击标题旁的星标即可加入自选；也可以直接从上方热门股开始。</p>
+        <button type="button" class="btn primary" data-action="demo">${ico('spark', 'sm')}先看一份示例研判</button>
       </div>
-      <span class="watch-remove" data-action="watch-remove" data-market="${esc(s.market)}" data-code="${esc(s.code)}" aria-label="移除 ${esc(s.name)}">${ico('x', 'sm')}</span>
+    </section>`;
+  }
+
+  const cards = list.map((s) => {
+    const badge = marketBadgeClass(s.market);
+    const label = marketLabel(s.market);
+    return `<button type="button" class="watch-tile" ${stockDataset(s)} data-action="watch-goto" aria-label="查看 ${esc(s.name)} 研判">
+      <span class="watch-tile-remove" data-action="watch-remove" data-market="${esc(s.market)}" data-code="${esc(s.code)}" aria-label="移除 ${esc(s.name)}" title="移除自选">${ico('x', 'sm')}</span>
+      <span class="watch-tile-top">
+        <span class="badge ${badge}">${label}</span>
+        <span class="watch-tile-kind">${esc(s.code)}</span>
+      </span>
+      <span class="watch-tile-name">${esc(s.name)}</span>
+      <span class="watch-tile-quote" data-wq="${esc(s.quoteKey || '')}">
+        <b class="flat">—</b>
+        <span class="watch-tile-delta flat">—</span>
+      </span>
+      <span class="watch-tile-foot">查看研判 ${ico('arrow', 'sm')}</span>
     </button>`;
   }).join('');
-  return `<article class="card board-card watch-board-card">
-    <div class="board-card-head">
-      <span class="board-ico">${ico('star', 'lg')}</span>
-      <div class="board-head-main">
-        <h3>自选股</h3>
-        <span>共 ${list.length} 只 · 点击行进入研判</span>
+
+  return `<section class="watch-section" aria-labelledby="watchTitle">
+    <div class="watch-head">
+      <div>
+        <div class="section-kicker">我的关注</div>
+        <h2 id="watchTitle">自选股行情看板</h2>
+        <p>共 ${list.length} 只 · 点击卡片进入五维研判。行情来自公开接口，仅供参考。</p>
       </div>
+      <button type="button" class="watch-head-cta" data-action="timing-workbench">${ico('compass', 'sm')}跨周期共振分析</button>
     </div>
-    <div class="board-list" id="watchBoardBody">${rows}</div>
-  </article>`;
+    <div class="watch-tiles" id="watchBoardBody">${cards}</div>
+  </section>`;
 }
 
 function homeHTML() {
@@ -279,8 +306,9 @@ function homeHTML() {
         <div class="hero-stat"><strong>5 个维度</strong><span>研报 · 盈利 · 技术 · 舆情 · 风险</span></div>
         <div class="hero-stat"><strong>多篇</strong><span>近半年最新个股研报</span></div>
       </div>
-      ${watchBoardHTML()}
     </div>
+
+    ${watchBoardHTML()}
 
     <section class="home-boards" aria-labelledby="boardsTitle">
       <div class="boards-head">
@@ -752,6 +780,13 @@ async function loadCryptoHotQuotes() {
 }
 
 /* FR-6.2：自选股行情速览，批量接口一次拉取；加密自选单独走 Binance */
+/* 把一条行情写入看板卡片：价格 + 涨跌额 + 涨跌幅（涨跌额随市场口径选择格式化） */
+function paintWatchQuote(el, price, change, changePct, crypto) {
+  const cls = pctClass(changePct);
+  const priceText = crypto ? fmtCryptoPrice(price) : fmtPrice(price, price < 10 ? 3 : 2);
+  el.innerHTML = `<b class="${cls}">${priceText}</b><span class="watch-tile-delta ${cls}">${fmtPct(changePct)} · ${fmtSigned(change)}</span>`;
+}
+
 async function loadWatchQuotes() {
   const list = watchlistGet();
   if (!list.length) return;
@@ -765,17 +800,14 @@ async function loadWatchQuotes() {
         const q = map.get(s.quoteKey);
         if (!q) return;
         $$(`[data-wq="${s.quoteKey}"]`).forEach((el) => {
-          const cls = pctClass(q.changePct);
-          el.innerHTML = `<b class="${cls}">${fmtPrice(q.price, q.price < 10 ? 3 : 2)}</b><span class="${cls}">${fmtPct(
-            q.changePct
-          )}</span>`;
+          paintWatchQuote(el, q.price, q.change, q.changePct, false);
         });
       });
     } catch (e) {
       /* FR-6.5：失败显示占位，不阻塞其他标的 */
       keys.forEach((key) => {
         $$(`[data-wq="${key}"]`).forEach((el) => {
-          el.textContent = '—';
+          el.innerHTML = '<b class="flat">—</b><span class="watch-tile-delta flat">行情暂不可用</span>';
         });
       });
     }
@@ -784,12 +816,11 @@ async function loadWatchQuotes() {
     try {
       const q = await getCryptoQuote(s);
       $$(`[data-wq="${s.quoteKey}"]`).forEach((el) => {
-        const cls = pctClass(q.changePct);
-        el.innerHTML = `<b class="${cls}">${fmtCryptoPrice(q.price)}</b><span class="${cls}">${fmtPct(q.changePct)}</span>`;
+        paintWatchQuote(el, q.price, q.change, q.changePct, true);
       });
     } catch (e) {
       $$(`[data-wq="${s.quoteKey}"]`).forEach((el) => {
-        el.textContent = '—';
+        el.innerHTML = '<b class="flat">—</b><span class="watch-tile-delta flat">行情暂不可用</span>';
       });
     }
   });
