@@ -186,22 +186,24 @@ function recentStocks() {
 function watchRowHTML() {
   const list = watchlistGet();
   if (!list.length) return '';
+  const rows = list.map((s, i) => {
+    const rank = i + 1;
+    const isTop = rank <= 3;
+    return `<button type="button" class="watch-row" ${stockDataset(s)} data-action="watch-goto" aria-label="查看 ${esc(s.name)} 研判">
+      <span class="watch-rank ${isTop ? 'top' : ''}">${rank}</span>
+      <div class="watch-name">
+        <b>${esc(s.name)}</b>
+        <small>${esc(s.code)}</small>
+      </div>
+      <div class="watch-quote" data-wq="${esc(s.quoteKey || '')}">
+        <b class="flat">—</b><span class="flat">—</span>
+      </div>
+      <span class="watch-remove" data-action="watch-remove" data-market="${esc(s.market)}" data-code="${esc(s.code)}" aria-label="移除 ${esc(s.name)}">${ico('x', 'sm')}</span>
+    </button>`;
+  }).join('');
   return `<div class="watch-grid" id="watchRow">
     <span class="hot-label">自选</span>
-    ${list
-      .map(
-        (s) => `<article class="watch-card" ${stockDataset(s)}>
-        <div class="watch-card-body">
-          <div class="watch-card-name">${esc(s.name)}</div>
-          <div class="watch-card-code">${esc(s.code)}</div>
-        </div>
-        <div class="watch-card-quote" data-wq="${esc(s.quoteKey || '')}">
-          <b class="flat">—</b><span class="flat">—</span>
-        </div>
-        <button type="button" class="watch-card-remove" data-action="watch-remove" data-market="${esc(s.market)}" data-code="${esc(s.code)}" aria-label="移除 ${esc(s.name)}">${ico('x', 'sm')}</button>
-      </article>`
-      )
-      .join('')}
+    ${rows}
   </div>`;
 }
 

@@ -1973,6 +1973,20 @@ function handleClick(e) {
       }
       return;
     }
+    if (action === 'watch-goto') {
+      e.preventDefault();
+      const stock = normalizeStock({
+        market: actionEl.dataset.market,
+        code: actionEl.dataset.code,
+        name: actionEl.dataset.name,
+        quoteKey: actionEl.dataset.quotekey,
+        klineCode: actionEl.dataset.klinecode,
+        rawCode: actionEl.dataset.rawcode,
+        kind: actionEl.dataset.kind,
+      });
+      if (stock) openStockTab(stock, e);
+      return;
+    }
     if (action === 'watch-remove') {
       e.preventDefault();
       watchlistRemove(actionEl.dataset.market, actionEl.dataset.code);
