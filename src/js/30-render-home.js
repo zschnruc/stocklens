@@ -189,16 +189,16 @@ function watchBoardHTML() {
   const rows = list.map((s, i) => {
     const rank = i + 1;
     const isTop = rank <= 3;
-    return `<button type="button" class="board-row watch-board-row" ${stockDataset(s)} data-action="watch-goto" aria-label="查看 ${esc(s.name)} 研判">
-      <span class="br-rank ${isTop ? 'top' : ''}">${rank}</span>
-      <div class="br-name">
+    return `<button type="button" class="watch-row-item" ${stockDataset(s)} data-action="watch-goto" aria-label="查看 ${esc(s.name)} 研判">
+      <span class="watch-rank ${isTop ? 'top' : ''}">${rank}</span>
+      <div class="watch-name">
         <b>${esc(s.name)}</b>
         <small>${esc(s.code)}</small>
       </div>
-      <div class="br-quote" data-wq="${esc(s.quoteKey || '')}">
+      <div class="watch-quote" data-wq="${esc(s.quoteKey || '')}">
         <b class="flat">—</b><span class="flat">—</span>
       </div>
-      <span class="watch-score">—</span>
+      <span class="watch-score score-badge">—</span>
       <span class="watch-remove" data-action="watch-remove" data-market="${esc(s.market)}" data-code="${esc(s.code)}" aria-label="移除 ${esc(s.name)}">${ico('x', 'sm')}</span>
     </button>`;
   }).join('');
