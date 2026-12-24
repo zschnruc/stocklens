@@ -85,7 +85,7 @@ function parsePickerQuery(text) {
   const source = String(text || '').replace(/\s+/g, ' ').trim();
   const filters = [];
   const flags = { noSt: true, noBse: true, noStar: false, noChiNext: false, mainOnly: false, allowSt: false, allowBse: false };
-  const history = { newHighDays: null, maBull: false };
+  const history = { newHighDays: null, maBull: false, bottomTurn: false };
   const unknown = [];
   if (!source) {
     return { source, filters, flags, history, unknown, empty: true };
@@ -139,6 +139,11 @@ function parsePickerQuery(text) {
     history.maBull = true;
     return blank(m);
   });
+  /* 底部转强：与个股技术面评分同一判定（bottomTurnSignal，23-technical.js） */
+  work = work.replace(/(?:底部转强|底部启动|底部回升)/g, (m) => {
+    history.bottomTurn = true;
+    return blank(m);
+  });
 
   work
     .split(/\s+/)
@@ -153,7 +158,7 @@ function parsePickerQuery(text) {
 function buildPickerPlan(parsed) {
   const filters = parsed.filters || [];
   const needsRatio = filters.some((f) => f.key === 'volumeRatio');
-  const needsHistory = !!(parsed.history.newHighDays || parsed.history.maBull);
+  const needsHistory = !!(parsed.history.newHighDays || parsed.history.maBull || parsed.history.bottomTurn);
   const sortKey = pickerSortKey(filters);
   return {
     source: parsed.source,
@@ -258,14 +263,14 @@ function pickerPassRatio(row, plan) {
    日线条件：创 N 日新高（收盘价 > 前 N 日最高价）、均线多头
    纯函数，points 为 [{date, open, high, low, close, volume}]
    ------------------------------------------------------------ */
-function pickerHistoryCheck(points, newHighDays, maBull) {
+function pickerHistoryCheck(points, newHighDays, maBull, bottomTurn) {
   const list = (points || []).filter((p) => p && Number.isFinite(num(p.close)) && num(p.close) > 0);
-  const need = Math.max(newHighDays ? newHighDays + 1 : 0, maBull ? 21 : 0);
-  if (list.length < need) return { ok: false, reason: '历史不足', newHigh: null, maBull: null, prevHigh: null };
+  const need = Math.max(newHighDays ? newHighDays + 1 : 0, maBull ? 21 : 0, bottomTurn ? 61 : 0);
+  if (list.length < need) return { ok: false, reason: '历史不足', newHigh: null, maBull: null, prevHigh: null, bottomTurn: null };
   const closes = list.map((p) => num(p.close));
   const highs = list.map((p) => (Number.isFinite(num(p.high)) ? num(p.high) : num(p.close)));
   const last = closes.length - 1;
-  const out = { ok: true, reason: '', newHigh: null, maBull: null, prevHigh: null };
+  const out = { ok: true, reason: '', newHigh: null, maBull: null, prevHigh: null, bottomTurn: null };
   if (newHighDays) {
     /* 前 N 日不含当日，避免「今天涨了所以当然新高」的自我证明 */
     const prevHigh = Math.max.apply(null, highs.slice(last - newHighDays, last));
@@ -280,6 +285,11 @@ function pickerHistoryCheck(points, newHighDays, maBull) {
     const m20 = ma(20);
     out.maBull = m5 > m10 && m10 > m20 && closes[last] > m5;
     if (!out.maBull) out.ok = false;
+  }
+  if (bottomTurn) {
+    /* 与个股评分共用判定：低位 + 站上 MA20 + MA5 > MA10 + 20 日涨幅 0~25% + 乖离 ≤ 12% + 效率 ≥ 0.4 */
+    out.bottomTurn = bottomTurnSignal(list).hit;
+    if (!out.bottomTurn) out.ok = false;
   }
   return out;
 }
@@ -310,6 +320,7 @@ function sinaMarketRow(r) {
     volumeRatio: null,
     newHigh: null,
     maBull: null,
+    bottomTurn: null,
     prevHigh: null,
   };
 }
@@ -443,9 +454,10 @@ async function runPicker(plan, opts = {}) {
               rawCode: row.code,
             });
             const k = await getKline(stock, null, 'day');
-            const chk = pickerHistoryCheck(k.points, plan.history.newHighDays, plan.history.maBull);
+            const chk = pickerHistoryCheck(k.points, plan.history.newHighDays, plan.history.maBull, plan.history.bottomTurn);
             row.newHigh = chk.newHigh;
             row.maBull = chk.maBull;
+            row.bottomTurn = chk.bottomTurn;
             row.prevHigh = chk.prevHigh;
             return chk.ok ? row : null;
           } catch (e) {
@@ -491,6 +503,6 @@ const PICKER_PRESETS = [
   },
   {
     label: '低价启动',
-    query: '价格<20, 涨幅>4, 换手率>3, 创20日新高, 非ST',
+    query: '价格<20, 涨幅>2, 换手率>3, 底部转强, 非ST',
   },
 ];

@@ -755,6 +755,22 @@ function auditCandlestick(html, expectBars) {
   check('来回拉锯的走势效率低于单边上涨', efficiencyRatio(choppyUp, 20) < 0.2 && efficiencyRatio(steadyUp, 20) > 0.9 && sChoppy.score < sSteady.score);
   check('下跌趋势技术面给低分', sDown.score < 40);
   check('涨幅分段饱和：+100% 不高于 +12%', momentumBandScore(100, 12) < momentumBandScore(12, 12));
+  /* v3.4 底部转强：长期下跌后刚启动的优质股不再被「均线纠缠 / 60 日仍为负」压成中性 */
+  const bottomDecline = mkCloses((i) => (i < 120 ? 20 - (12 * i) / 119 : 8 * Math.pow(1.008, i - 119)));
+  const sBottom = techScoreOf(bottomDecline);
+  const btSignal = bottomTurnSignal(techDays(bottomDecline));
+  check('底部转强识别：低位、站上 MA20、MA5>MA10、20 日涨幅与乖离不过热', btSignal.hit === true && btSignal.pos120 !== null && btSignal.pos120 <= 0.35 && btSignal.r20 > 0 && btSignal.r20 <= 25);
+  check('底部转强样本技术面落到 62~72 且标注底部转强', /底部转强/.test(sBottom.note) && sBottom.score >= 62 && sBottom.score <= 72);
+  check('底部转强封顶 72，低于趋势确认（稳步多头 75）', sBottom.score <= 72 && sSteady.score >= 75 && sBottom.score < sSteady.score);
+  check('底部转强依据写明启动初期与封顶规则', sBottom.reasons.some((r) => /底部转强（位于近 120 日区间下/.test(r)) && sBottom.reasons.some((r) => /封顶 72/.test(r)));
+  const bottomHot = mkCloses((i) => (i < 120 ? 20 - (12 * i) / 119 : 8 * Math.pow(1.03, i - 119)));
+  check('底部急拉透支（乖离/20 日涨幅超限）不再算底部转强', bottomTurnSignal(techDays(bottomHot)).hit === false && !/底部转强/.test(techScoreOf(bottomHot).note));
+  const bottomDown = mkCloses((i) => (i < 120 ? 20 - (12 * i) / 119 : 8 * Math.pow(0.995, i - 119)));
+  check('仍在下跌的样本不触发底部转强（20 日涨幅须为正）', bottomTurnSignal(techDays(bottomDown)).hit === false && /均线纠缠|偏空|空头/.test(techScoreOf(bottomDown).note));
+  check('底部转强识别需要至少 60 根日线', bottomTurnSignal(techDays(steadyUp.slice(0, 40))).hit === false);
+  const bottomTrend = techTrend(techDays(bottomDecline));
+  check('技术研判趋势结构同步识别底部转强并给到偏多门槛', bottomTrend.metrics.bottomTurn === true && bottomTrend.score >= 62 && /底部转强/.test(bottomTrend.details.join('')) && /启动初期/.test(bottomTrend.details.join('')));
+  check('已走成多头排列的样本不被标成底部转强（避免重复计入）', techTrend(techDays(steadyUp)).metrics.bottomTurn === false);
   const synthTrend = techTrend(techDays(spikeUp));
   check('趋势维度不再因偏离过大给满分', synthTrend.score < 90 && /透支|回归/.test(synthTrend.details.join('')));
   const fiveDim = computeScore({
@@ -1611,6 +1627,17 @@ function auditCandlestick(html, expectBars) {
   const maDown = [];
   for (let i = 0; i < 30; i++) maDown.push({ date: 'd' + i, open: 10, high: 11, low: 9, close: 20 - i * 0.2 });
   check('均线空头被判定为假', pickerHistoryCheck(maDown, null, true).maBull === false);
+  const pqBottom = parsePickerQuery('价格<20, 换手率>3, 底部转强, 非ST');
+  check('解析出底部转强条件且无未识别片段', pqBottom.history.bottomTurn === true && pqBottom.unknown.length === 0 && buildPickerPlan(pqBottom).needsHistory === true);
+  const bottomPts = techDays(Array.from({ length: 140 }, (_, i) => (i < 120 ? 20 - (12 * i) / 119 : 8 * Math.pow(1.008, i - 119))));
+  const btChk = pickerHistoryCheck(bottomPts, null, false, true);
+  check('选股台底部转强与个股评分共用判定', btChk.ok === true && btChk.bottomTurn === true && bottomTurnSignal(bottomPts).hit === true);
+  const downPts = techDays(Array.from({ length: 140 }, (_, i) => 100 * Math.pow(0.996, i)));
+  const btDownChk = pickerHistoryCheck(downPts, null, false, true);
+  check('单边下跌不通过底部转强筛选', btDownChk.ok === false && btDownChk.bottomTurn === false);
+  check('底部转强历史不足时明确不通过', pickerHistoryCheck(maDown, null, false, true).ok === false && /历史不足/.test(pickerHistoryCheck(maDown, null, false, true).reason));
+  const pkBottomRow = pickerRowHTML({ ...rowSt, name: '某股', bottomTurn: true }, buildPickerPlan(pqBottom), 0);
+  check('结果行展示底部转强标记与条件回显', /底部转强/.test(pkBottomRow) && /底部转强/.test(pickerParsedHTML(buildPickerPlan(pqBottom))));
   const pkRow = pickerRowHTML({ ...rowSt, name: '某股', volumeRatio: 3.456, prevHigh: 12, newHigh: true, maBull: true }, buildPickerPlan(parsePickerQuery('量比>3, 创10日新高')), 0);
   check('结果行展示量比、换手、成交额与新高标记', /3\.46/.test(pkRow) && /6\.00 亿/.test(pkRow) && /新高/.test(pkRow) && /data-market="A"/.test(pkRow));
   check('结果行按新标签打开（复用 openStockTab 的 data 属性）', /data-code="600519"/.test(pkRow));

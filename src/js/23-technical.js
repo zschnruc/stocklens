@@ -10,7 +10,7 @@
 const TECH_DIMS = [
   {
     key: 'trend', name: '趋势结构', short: '趋势', icon: 'trendUp', min: 60,
-    desc: '均线排列与价格位置关系', terms: ['ma', 'bias'],
+    desc: '均线排列与价格位置关系', terms: ['ma', 'bias', 'bottomTurn'],
     plain: '均线向上发散、价格站在均线上方，说明这段时间买入的人普遍是赚的，趋势偏强；但价格离均线太远反而说明短线透支，要防回归。',
   },
   {
@@ -53,6 +53,44 @@ function signalOf(score, note) {
   return { score: Math.round(clamp(score, 0, 100)), dir: signalDir(score), note };
 }
 
+/* ---------- 0. 底部转强：长期下跌后的启动初期判定（v3.4） ----------
+   趋势尚未确认（均线未多头），但满足：价格在近 120 日区间下部、不远高于 120 日低点、
+   收盘站上 MA20、MA5 > MA10、20 日涨幅为正但不过大、乖离不过热、20 日走势顺畅。
+   与技术面评分、选股台「底部转强」条件共用同一判定，纯日线本地计算。 */
+/* 不用「距低点 %」做上限：深跌股 MA60 更远，固定百分比会提前退出、在均线多头确认前出现分数断档；
+   改由「区间位置 ≤ 35% + 20 日涨幅 ≤ 25% + 乖离 ≤ 12%」三个上限控制启动初期的范围 */
+const BOTTOM_TURN = { posMax: 0.35, r20Min: 0, r20Max: 25, biasMax: 12, erMin: 0.4 };
+function bottomTurnSignal(points, metrics) {
+  const rows = (points || []).filter((p) => p && Number.isFinite(num(p.close)) && num(p.close) > 0);
+  const n = rows.length;
+  const miss = { hit: false, pos120: null, fromLow: null, r20: null, bias: null, er: null };
+  if (n < 60) return miss;
+  const closes = rows.map((p) => num(p.close));
+  const last = closes[n - 1];
+  const win = Math.min(120, n);
+  const seg = rows.slice(-win);
+  const lows = seg.map((p) => (Number.isFinite(num(p.low)) && num(p.low) > 0 ? num(p.low) : num(p.close)));
+  const highs = seg.map((p) => (Number.isFinite(num(p.high)) && num(p.high) > 0 ? num(p.high) : num(p.close)));
+  const low120 = Math.min.apply(null, lows);
+  const high120 = Math.max.apply(null, highs);
+  const range = high120 - low120;
+  const pos120 = range > 0 ? clamp((last - low120) / range, 0, 1) : 1;
+  const fromLow = low120 > 0 ? (last / low120 - 1) * 100 : null;
+  const ma = (len) => (n >= len ? closes.slice(-len).reduce((a, b) => a + b, 0) / len : null);
+  const ma5 = ma(5), ma10 = ma(10), ma20 = ma(20), ma60 = ma(60);
+  const r20 = metrics && Number.isFinite(metrics.r20) ? metrics.r20 : n > 20 ? (last / closes[n - 21] - 1) * 100 : null;
+  const bias = ma20 ? (last / ma20 - 1) * 100 : null;
+  const er = efficiencyRatio(closes, 20);
+  const hit =
+    pos120 <= BOTTOM_TURN.posMax &&
+    ma20 !== null && last >= ma20 &&
+    ma5 !== null && ma10 !== null && ma5 > ma10 &&
+    r20 !== null && r20 > BOTTOM_TURN.r20Min && r20 <= BOTTOM_TURN.r20Max &&
+    bias !== null && bias <= BOTTOM_TURN.biasMax &&
+    er !== null && er >= BOTTOM_TURN.erMin;
+  return { hit, pos120, fromLow, r20, bias, er, ma5, ma10, ma20, ma60, last, low120, high120 };
+}
+
 /* ---------- 1. 趋势结构：MA5/10/20/60 排列、价格位置、斜率 ---------- */
 function techTrend(rows) {
   const closes = rows.map((p) => p.close);
@@ -90,13 +128,21 @@ function techTrend(rows) {
   else devAdj = Math.max(-12, dev20 * 1.2);
   let score = alignScore * 0.5 + slopeScore(slope20, 4) * 0.25 + slopeScore(slope60, 5) * 0.25;
   score = clamp(score + devAdj, 0, 100);
-  const signals = signalOf(score, `${align}，价格位于 MA20 ${fmtPct(dev20)}`);
+  /* v3.4：底部转强（启动初期）——均线尚未多头，但低位站上 MA20 且短均线转多，
+     趋势结构不再按「均线纠缠 / 偏空」压分，最低给到偏多门槛 62，并明确标注是启动初期 */
+  const bt = bottomTurnSignal(rows);
+  if (bt.hit && alignScore < 72) {
+    score = clamp(Math.max(score, 62), 0, 72);
+  }
+  const signals = signalOf(score, bt.hit && alignScore < 72 ? `底部转强，价格位于 MA20 ${fmtPct(dev20)}` : `${align}，价格位于 MA20 ${fmtPct(dev20)}`);
   return {
     available: true,
     ...signals,
-    metrics: { ma5, ma10, ma20, ma60, slope20, slope60, dev20, align },
+    metrics: { ma5, ma10, ma20, ma60, slope20, slope60, dev20, align, bottomTurn: bt.hit && alignScore < 72 },
     details: [
-      `均线排列：${align}（MA5 ${fmtPrice(ma5)} / MA20 ${fmtPrice(ma20)} / MA60 ${fmtPrice(ma60)}）。`,
+      bt.hit && alignScore < 72
+        ? `底部转强：现价站上 MA20、MA5 > MA10，位于近 120 日区间下 ${(bt.pos120 * 100).toFixed(0)}%（距低点 +${Math.abs(bt.fromLow).toFixed(1)}%），但仍低于 MA60 或均线未多头排列，属于启动初期而非趋势确认。`
+        : `均线排列：${align}（MA5 ${fmtPrice(ma5)} / MA20 ${fmtPrice(ma20)} / MA60 ${fmtPrice(ma60)}）。`,
       `MA20 近 20 日斜率 ${fmtPct(slope20)}，MA60 斜率 ${fmtPct(slope60)}，${slope20 > 0 ? '中期均线向上' : '中期均线走弱'}。`,
       `现价 ${fmtPrice(last)} 相对 MA20 偏离 ${fmtPct(dev20)}，${
         dev20 > 8 ? '偏离过大，短线透支需防回归' : dev20 < -12 ? '偏离过大，超跌后或有修复' : '处于合理区间'

@@ -21,8 +21,8 @@ const DIM_META = [
   {
     key: 'technical', name: '技术面趋势', short: '技术', weight: 20, icon: 'activity',
     plain: '不只看涨了多少，更看走得顺不顺：趋势方向明不明确、是不是单边走出来的、有没有涨过头。',
-    detail: '四个子项合成：趋势方向 35%（均线排列五档 + 相对 MA60 位置；现价偏离 MA20 超过 15% 时方向分按偏离打折）、走势效率 25%（近 20 日净涨跌 ÷ 每日涨跌绝对值之和）、适度动量 20%（20/60 日涨幅分段饱和，涨过头不再加分并回落）、过热检查 20%（乖离率 + RSI6，与技术研判的超买口径一致）。不含估值与基本面，也不含回撤（回撤归「风险调整收益」维度）。',
-    terms: ['efficiencyRatio', 'bias', 'rangeReturn', 'ma', 'rsi'],
+    detail: '四个子项合成：趋势方向 35%（均线排列五档 + 相对 MA60 位置；现价偏离 MA20 超过 15% 时方向分按偏离打折）、走势效率 25%（近 20 日净涨跌 ÷ 每日涨跌绝对值之和）、适度动量 20%（20/60 日涨幅分段饱和，涨过头不再加分并回落）、过热检查 20%（乖离率 + RSI6，与技术研判的超买口径一致）。长期下跌后刚启动的「底部转强」形态（低位站上 MA20、20 日涨幅 ≤ 25%、乖离 ≤ 12%）按启动初期给分，整体封顶 72 分，不高于趋势确认。不含估值与基本面，也不含回撤（回撤归「风险调整收益」维度）。',
+    terms: ['bottomTurn', 'efficiencyRatio', 'bias', 'rangeReturn', 'ma', 'rsi'],
   },
   {
     key: 'news', name: '新闻舆情', short: '舆情', weight: 17, icon: 'news',
@@ -703,6 +703,13 @@ function scoreTechnical(data) {
   let dirScore = alignScore === null ? null : posScore === null ? alignScore : alignScore * 0.65 + posScore * 0.35;
   if (dirScore !== null) dirScore *= dirPenalty;
 
+  /* 0) 底部转强（v3.4）：长期下跌后的启动初期——均线尚未多头、仍在 120 日区间下部，
+     但已站上 MA20、MA5 > MA10、20 日走势顺畅且涨幅/乖离不大。
+     趋势方向不再按「均线纠缠 / 偏空」压分，给 60~66；整体封顶 72，低于趋势确认（多头排列 75+）。
+     已走成多头（alignScore ≥ 72）时交给正常档位，不重复计入。 */
+  const bt = bottomTurnSignal(kline.points, k);
+  const btActive = !!(bt.hit && !(alignScore !== null && alignScore >= 72));
+
   /* 2) 走势效率：20 日净涨跌 ÷ 每日涨跌绝对值之和，带方向（顺畅下跌同样是差走势）；
      r20 在 ±3% 以内时按 |r20|/3 缩小偏离，避免 1% 微涨把分数一下抬到 90+ */
   const er = efficiencyRatio(closes, 20);
@@ -716,7 +723,11 @@ function scoreTechnical(data) {
   /* 3) 适度动量：60 日（上限 25%）与 20 日（上限 12%）分别分段饱和 */
   const mom60 = momentumBandScore(r60, 25);
   const mom20 = momentumBandScore(r20, 12);
-  const momScore = mom60 !== null && mom20 !== null ? mom60 * 0.6 + mom20 * 0.4 : mom60 !== null ? mom60 : mom20;
+  let momScore = mom60 !== null && mom20 !== null ? mom60 * 0.6 + mom20 * 0.4 : mom60 !== null ? mom60 : mom20;
+  /* 启动初期以 20 日涨幅为主（+12% 约 76 分，封顶 78），不被 60 日负涨幅拖回 50 附近 */
+  if (btActive && Number.isFinite(r20)) {
+    momScore = Math.max(momScore === null ? 50 : momScore, clamp(50 + r20 * 2.2, 50, 78));
+  }
 
   /* 4) 过热检查：乖离率（现价偏离 MA20）+ RSI6，与技术研判的超买口径一致 */
   const rsi = n >= 15 ? rsiCalc(closes, 6, 12) : null;
@@ -734,6 +745,11 @@ function scoreTechnical(data) {
     heatScore = clamp(s, 10, 72);
   }
 
+  if (btActive) {
+    const bottomDir = 60 + (ma60 && last > ma60 ? 3 : 0) + (er !== null && er >= 0.6 ? 3 : 0);
+    dirScore = Math.max(dirScore === null ? 0 : dirScore, bottomDir);
+  }
+
   const parts = [];
   if (dirScore !== null) parts.push([dirScore, 0.35]);
   if (effScore !== null) parts.push([effScore, 0.25]);
@@ -741,7 +757,8 @@ function scoreTechnical(data) {
   if (heatScore !== null) parts.push([heatScore, 0.2]);
   if (!parts.length) return { available: false, note: '历史 K 线数据不足', reasons: [] };
   const totalW = parts.reduce((a, p) => a + p[1], 0);
-  const score = Math.round(clamp(parts.reduce((a, p) => a + p[0] * p[1], 0) / totalW, 0, 100));
+  let score = Math.round(clamp(parts.reduce((a, p) => a + p[0] * p[1], 0) / totalW, 0, 100));
+  if (btActive) score = Math.min(score, 72);
 
   const momLabel = !Number.isFinite(r60)
     ? '涨跌数据不足'
@@ -764,22 +781,33 @@ function scoreTechnical(data) {
             : '未见过热';
   const reasons = [];
   if (dirScore !== null) {
-    reasons.push(`趋势方向：${alignLabel}，现价相对 MA60 ${fmtPct(pos60)}${dirPenalty < 1 ? `；偏离 MA20 过大，方向分 ×${dirPenalty.toFixed(2)}` : ''} → 方向分 ${Math.round(dirScore)}（权重 35%）。`);
+    reasons.push(
+      btActive
+        ? `趋势方向：底部转强（位于近 120 日区间下 ${(bt.pos120 * 100).toFixed(0)}%，站上 MA20 且 MA5 > MA10，但均线尚未多头排列）→ 方向分 ${Math.round(dirScore)}（权重 35%）。`
+        : `趋势方向：${alignLabel}，现价相对 MA60 ${fmtPct(pos60)}${dirPenalty < 1 ? `；偏离 MA20 过大，方向分 ×${dirPenalty.toFixed(2)}` : ''} → 方向分 ${Math.round(dirScore)}（权重 35%）。`
+    );
   }
   if (effScore !== null) {
     const erWord = er >= 0.5 ? '单边顺畅' : er >= 0.3 ? '略有反复' : '来回拉锯';
     reasons.push(`走势效率：近 20 日效率比率 ${er.toFixed(2)}（${erWord}）→ ${Math.round(effScore)} 分（权重 25%）。`);
   }
   if (momScore !== null) {
-    reasons.push(`适度动量：近 20 日 ${fmtPct(r20)}、近 60 日 ${fmtPct(r60)}，${momLabel} → ${Math.round(momScore)} 分（权重 20%）。`);
+    reasons.push(
+      btActive
+        ? `适度动量：启动初期以近 20 日涨幅为主（${fmtPct(r20)}），近 60 日 ${fmtPct(r60)} 仍为负不重复惩罚 → ${Math.round(momScore)} 分（权重 20%）。`
+        : `适度动量：近 20 日 ${fmtPct(r20)}、近 60 日 ${fmtPct(r60)}，${momLabel} → ${Math.round(momScore)} 分（权重 20%）。`
+    );
   }
   if (heatScore !== null) {
     reasons.push(
       `过热检查：现价偏离 MA20 ${fmtPct(bias)}${rsi6 !== null ? `、RSI6 ${fmtPrice(rsi6, 1)}` : ''}，${heatLabel} → ${Math.round(heatScore)} 分（权重 20%）。`
     );
   }
+  if (btActive) {
+    reasons.push('底部转强只适用于启动初期（低位、站上 MA20、20 日涨幅 ≤ 25%、乖离 ≤ 12%），本维度封顶 72 分，不高于趋势确认；涨幅或乖离超限即退出该档、回到常规与过热检查。');
+  }
   reasons.push('本维度只看方向、走势质量与是否过热，不含估值与基本面；近 120 日最大回撤与年化波动已移交「风险调整收益」维度计分。');
-  const note = `${alignLabel || '趋势待定'} · 效率 ${er !== null ? er.toFixed(2) : '—'} · 20日 ${fmtPct(r20)} · 60日 ${fmtPct(r60)}`;
+  const note = `${btActive ? '底部转强' : alignLabel || '趋势待定'} · 效率 ${er !== null ? er.toFixed(2) : '—'} · 20日 ${fmtPct(r20)} · 60日 ${fmtPct(r60)}`;
   return { available: true, score, note, reasons };
 }
 

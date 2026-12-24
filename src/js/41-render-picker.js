@@ -50,11 +50,12 @@ function pickerParsedHTML(plan) {
   if (flags.mainOnly) chips.push('<span class="picker-token muted">仅主板</span>');
   if (p.history && p.history.newHighDays) chips.push(`<span class="picker-token gold">创 ${p.history.newHighDays} 日新高</span>`);
   if (p.history && p.history.maBull) chips.push('<span class="picker-token gold">均线多头</span>');
+  if (p.history && p.history.bottomTurn) chips.push('<span class="picker-token gold">底部转强</span>');
   const unknown = (p.unknown || []).length
     ? `<span class="picker-unknown">${ico('alert', 'sm')}未识别：${esc(p.unknown.join(' / '))}</span>`
     : '';
   const stage = p.needsHistory
-    ? '分两阶段：先按行情字段粗筛，再对候选逐只拉日线判定新高 / 均线'
+    ? '分两阶段：先按行情字段粗筛，再对候选逐只拉日线判定新高 / 均线 / 底部转强'
     : '只走行情字段，秒级出结果';
   return `
     <div class="picker-parsed-head">识别到 ${chips.length} 个条件 <span class="picker-stage">${esc(stage)}</span></div>
@@ -68,8 +69,8 @@ function pickerPageHTML() {
     <section class="picker-hero">
       <span class="eyebrow"><i class="dot"></i>条件选股 · 全市场即时扫描</span>
       <h1>说一句话，<br><span>把股票筛出来。</span></h1>
-      <p class="lede">用中文写条件、逗号分隔：量比、涨幅、换手率、成交额、流通市值、股价、市盈率都能比；再叠加「非 ST」「非北交所」「突破 10 日平台」「均线多头」。按涨幅降序翻页，翻到阈值以下就停，不做全市场无谓请求。</p>
-      <div class="picker-hero-note">${ico('info', 'sm')}默认已剔除 ST 与北交所；要放开就写「包含 ST」「包含北交所」。涉及新高的条件需要逐只拉日线，几十只约 10–20 秒。</div>
+      <p class="lede">用中文写条件、逗号分隔：量比、涨幅、换手率、成交额、流通市值、股价、市盈率都能比；再叠加「非 ST」「非北交所」「突破 10 日平台」「均线多头」「底部转强」。按涨幅降序翻页，翻到阈值以下就停，不做全市场无谓请求。</p>
+      <div class="picker-hero-note">${ico('info', 'sm')}默认已剔除 ST 与北交所；要放开就写「包含 ST」「包含北交所」。「底部转强」复用个股技术面评分的同一判定（低位站上 MA20、MA5 > MA10、20 日涨幅 0~25%、乖离 ≤ 12%、走势效率 ≥ 0.4）。涉及新高 / 均线 / 底部转强的条件需要逐只拉日线，几十只约 10–20 秒。</div>
     </section>
 
     ${pickerFormHTML()}
@@ -87,7 +88,7 @@ function pickerIdleHTML() {
   return `<div class="card screener-empty">${emptyState({
     icon: 'target',
     title: '写下条件，或点一个示例',
-    desc: '支持：量比 > 3、涨幅 > 3、换手率 > 5、成交额 > 5亿、流通市值 < 100亿、价格 < 20、市盈率 < 30、非 ST、非北交所、突破 10 日平台、创 20 日新高、均线多头。',
+    desc: '支持：量比 > 3、涨幅 > 3、换手率 > 5、成交额 > 5亿、流通市值 < 100亿、价格 < 20、市盈率 < 30、非 ST、非北交所、突破 10 日平台、创 20 日新高、均线多头、底部转强。',
   })}</div>`;
 }
 
@@ -107,7 +108,7 @@ function pickerRowHTML(row, plan, index) {
         row.newHigh === true
           ? `<span class="badge teal" title="收盘价高于前 ${plan.history.newHighDays} 日最高价 ${fmtPrice(row.prevHigh)}">新高</span>`
           : '<span class="muted">—</span>'
-      }${row.maBull === true ? '<span class="badge gold">多头</span>' : ''}</td>`
+      }${row.maBull === true ? '<span class="badge gold">多头</span>' : ''}${row.bottomTurn === true ? '<span class="badge gold" title="低位站上 MA20、MA5 > MA10、20 日涨幅 0~25%、乖离 ≤ 12%、走势效率 ≥ 0.4">底部转强</span>' : ''}</td>`
     : '';
   return `
   <tr class="picker-row" ${stockDataset(stock)}>
@@ -139,7 +140,7 @@ function pickerResultsHTML(result, plan) {
     <div class="screener-summary">
       <div class="ss-card"><span>扫描标的</span><b>${scanned}</b><small>只 / ${pages} 页</small></div>
       <div class="ss-card gold"><span>命中</span><b>${rows.length}</b><small>只</small></div>
-      <div class="ss-card teal"><span>条件</span><b>${(plan.filters || []).length + (plan.history && plan.history.newHighDays ? 1 : 0)}</b><small>项</small></div>
+      <div class="ss-card teal"><span>条件</span><b>${(plan.filters || []).length + (plan.history ? ['newHighDays', 'maBull', 'bottomTurn'].filter((k) => plan.history[k]).length : 0)}</b><small>项</small></div>
       <div class="ss-card"><span>阶段</span><b>${plan.needsHistory ? '行情 + 日线' : '仅行情'}</b><small>${plan.needsHistory ? '较慢' : '秒级'}</small></div>
     </div>`;
   if (!rows.length) {
