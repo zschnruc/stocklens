@@ -10,8 +10,8 @@
 const TECH_DIMS = [
   {
     key: 'trend', name: '趋势结构', short: '趋势', icon: 'trendUp', min: 60,
-    desc: '均线排列与价格位置关系', terms: ['ma'],
-    plain: '均线向上发散、价格站在均线上方，说明这段时间买入的人普遍是赚的，趋势偏强；反过来则偏弱。',
+    desc: '均线排列与价格位置关系', terms: ['ma', 'bias'],
+    plain: '均线向上发散、价格站在均线上方，说明这段时间买入的人普遍是赚的，趋势偏强；但价格离均线太远反而说明短线透支，要防回归。',
   },
   {
     key: 'momentum', name: '动量指标', short: '动量', icon: 'activity', min: 35,
@@ -81,8 +81,15 @@ function techTrend(rows) {
   } else if (last < ma20 && ma20 < ma60) {
     align = '偏空排列'; alignScore = 28;
   }
-  let score = alignScore * 0.5 + clamp(50 + slope20 * 8, 0, 100) * 0.25 + clamp(50 + slope60 * 6, 0, 100) * 0.25;
-  score = clamp(score + clamp(dev20 * 1.2, -12, 12), 0, 100);
+  /* 斜率用 tanh 饱和：+4% 已算明显向上，+25% 与 +100% 不再拉开差距；
+     v2.16 起不再线性奖励「涨得斜率越大分越高」 */
+  const slopeScore = (s, k) => 50 + 42 * Math.tanh(s / k);
+  /* 偏离 MA20：适度在均线上方（0~8%）加分；超过 8% 视为短线透支，加分递减并转为扣分 */
+  let devAdj = 0;
+  if (dev20 >= 0) devAdj = dev20 <= 8 ? dev20 * 0.75 : 6 - Math.min(14, (dev20 - 8) * 0.7);
+  else devAdj = Math.max(-12, dev20 * 1.2);
+  let score = alignScore * 0.5 + slopeScore(slope20, 4) * 0.25 + slopeScore(slope60, 5) * 0.25;
+  score = clamp(score + devAdj, 0, 100);
   const signals = signalOf(score, `${align}，价格位于 MA20 ${fmtPct(dev20)}`);
   return {
     available: true,
@@ -91,7 +98,9 @@ function techTrend(rows) {
     details: [
       `均线排列：${align}（MA5 ${fmtPrice(ma5)} / MA20 ${fmtPrice(ma20)} / MA60 ${fmtPrice(ma60)}）。`,
       `MA20 近 20 日斜率 ${fmtPct(slope20)}，MA60 斜率 ${fmtPct(slope60)}，${slope20 > 0 ? '中期均线向上' : '中期均线走弱'}。`,
-      `现价 ${fmtPrice(last)} 相对 MA20 偏离 ${fmtPct(dev20)}，${Math.abs(dev20) > 12 ? '偏离较大，注意回归风险' : '处于合理区间'}。`,
+      `现价 ${fmtPrice(last)} 相对 MA20 偏离 ${fmtPct(dev20)}，${
+        dev20 > 8 ? '偏离过大，短线透支需防回归' : dev20 < -12 ? '偏离过大，超跌后或有修复' : '处于合理区间'
+      }。`,
     ],
   };
 }

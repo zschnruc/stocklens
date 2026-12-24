@@ -19,10 +19,10 @@ const DIM_META = [
     terms: ['revYoY', 'profitYoY', 'roe', 'cashRatio', 'assetQuality', 'altmanZ'],
   },
   {
-    key: 'technical', name: '技术面动量', short: '技术', weight: 20, icon: 'activity',
-    plain: '只看股价自己走得强不强：趋势朝哪边、涨得快不快、有没有量配合。',
-    detail: '用 20/60/120 日涨幅、均线形态、MACD 与量能打分。不含估值与基本面，也不含回撤（回撤归「风险调整收益」维度，避免重复扣分）。',
-    terms: ['rangeReturn', 'ma', 'macd', 'volumeRatio'],
+    key: 'technical', name: '技术面趋势', short: '技术', weight: 20, icon: 'activity',
+    plain: '不只看涨了多少，更看走得顺不顺：趋势方向明不明确、是不是单边走出来的、有没有涨过头。',
+    detail: '四个子项合成：趋势方向 35%（均线排列五档 + 相对 MA60 位置；现价偏离 MA20 超过 15% 时方向分按偏离打折）、走势效率 25%（近 20 日净涨跌 ÷ 每日涨跌绝对值之和）、适度动量 20%（20/60 日涨幅分段饱和，涨过头不再加分并回落）、过热检查 20%（乖离率 + RSI6，与技术研判的超买口径一致）。不含估值与基本面，也不含回撤（回撤归「风险调整收益」维度）。',
+    terms: ['efficiencyRatio', 'bias', 'rangeReturn', 'ma', 'rsi'],
   },
   {
     key: 'news', name: '新闻舆情', short: '舆情', weight: 17, icon: 'news',
@@ -630,26 +630,156 @@ function scoreFinancial(data) {
   return { available: true, score, note: noteParts.join(' · ') || f.period || '财务指标已获取', reasons };
 }
 
+/* 走势效率（Kaufman Efficiency Ratio）：区间净涨跌 ÷ 每日涨跌绝对值之和，取值 0~1。
+   接近 1 = 这一段是单边顺畅走出来的；接近 0 = 来回拉锯、涨跌互相抵消。 */
+function efficiencyRatio(closes, len) {
+  if (!Array.isArray(closes) || closes.length < len + 1) return null;
+  const seg = closes.slice(-(len + 1));
+  let path = 0;
+  for (let i = 1; i < seg.length; i += 1) {
+    if (!Number.isFinite(seg[i]) || !Number.isFinite(seg[i - 1])) return null;
+    path += Math.abs(seg[i] - seg[i - 1]);
+  }
+  if (!(path > 0)) return null;
+  return Math.abs(seg[seg.length - 1] - seg[0]) / path;
+}
+
+/* 分段饱和的涨幅分：0 → 50，涨到 cap 给 92，之后不再加分并逐级回落。
+   旧口径是线性外推（+20% 与 +200% 同为满分），这一条让「适度上涨」明显高于「透支暴涨」。 */
+function momentumBandScore(r, cap) {
+  if (!Number.isFinite(r)) return null;
+  if (r <= -cap * 1.5) return 10;
+  if (r < 0) return 10 + ((r + cap * 1.5) / (cap * 1.5)) * 40;
+  if (r <= cap) return 50 + (r / cap) * 42;
+  if (r <= cap * 2) return 92 - ((r - cap) / cap) * 14;
+  if (r <= cap * 4) return 78 - ((r - cap * 2) / (cap * 2)) * 20;
+  return Math.max(45, 58 - (r - cap * 4) * 0.05);
+}
+
+/* 技术面趋势（v2.16）：方向 35% + 走势效率 30% + 适度动量 20% + 过热检查 15%。
+   旧口径 90% 权重是 20/60 日涨幅的线性映射（涨得越快分越高、不封顶），会把短期暴涨的
+   透支股打成满分，且与技术研判里「RSI≥80 超买扣分」自相矛盾。新口径奖励「方向明确、
+   走得顺、涨得适度」，对急拉透支与来回拉锯都不给高分；回撤/波动仍归「风险调整收益」。 */
 function scoreTechnical(data) {
-  const k = data.kline && data.kline.metrics;
+  const kline = data && data.kline;
+  const k = kline && kline.metrics;
   if (!k) return { available: false, note: '历史 K 线数据不足', reasons: [] };
-  const r20 = returnScore(k.r20, 20);
-  const r60 = returnScore(k.r60, 40);
+  const closes = Array.isArray(kline.points)
+    ? kline.points.map((p) => num(p && p.close)).filter((n) => Number.isFinite(n) && n > 0)
+    : [];
+  const n = closes.length;
+  const last = n ? closes[n - 1] : num(k.last);
+  const meanOf = (arr) => arr.reduce((a, b) => a + b, 0) / arr.length;
+  const maOf = (len) => (n >= len ? meanOf(closes.slice(-len)) : null);
+  const ma5 = maOf(5);
+  const ma10 = maOf(10);
+  const ma20 = Number.isFinite(k.ma20) ? k.ma20 : maOf(20);
+  const ma60 = Number.isFinite(k.ma60) ? k.ma60 : maOf(60);
+  const r20 = Number.isFinite(k.r20) ? k.r20 : n > 20 ? (closes[n - 1] / closes[n - 21] - 1) * 100 : null;
+  const r60 = Number.isFinite(k.r60) ? k.r60 : n > 60 ? (closes[n - 1] / closes[n - 61] - 1) * 100 : null;
+  const bias = ma20 && Number.isFinite(last) ? (last / ma20 - 1) * 100 : null;
+
+  /* 1) 趋势方向：均线排列（五档）+ 现价相对 MA60 的位置 */
+  let alignLabel = '';
+  let alignScore = null;
+  if (Number.isFinite(last) && ma20 && ma60) {
+    if (ma5 && ma10 && last > ma5 && ma5 > ma10 && ma10 > ma20 && ma20 > ma60) {
+      alignLabel = '多头排列'; alignScore = 92;
+    } else if (ma5 && ma10 && last < ma5 && ma5 < ma10 && ma10 < ma20 && ma20 < ma60) {
+      alignLabel = '空头排列'; alignScore = 8;
+    } else if (last > ma20 && ma20 > ma60) {
+      alignLabel = '偏多排列'; alignScore = 72;
+    } else if (last < ma20 && ma20 < ma60) {
+      alignLabel = '偏空排列'; alignScore = 28;
+    } else {
+      alignLabel = '均线纠缠'; alignScore = 50;
+    }
+  }
+  const pos60 = ma60 && Number.isFinite(last) ? (last / ma60 - 1) * 100 : null;
+  const posScore = pos60 === null ? null : clamp(50 + pos60 * 2.5, 8, 92);
+  /* 高位追高折价：现价偏离 MA20 超过 15% 时方向分打折（最多 ×0.75）——
+     趋势确实强，但这个位置进去的性价比已经明显下降 */
+  const dirPenalty = bias !== null && bias > 15 ? 1 - clamp((bias - 15) * 0.02, 0, 0.25) : 1;
+  let dirScore = alignScore === null ? null : posScore === null ? alignScore : alignScore * 0.65 + posScore * 0.35;
+  if (dirScore !== null) dirScore *= dirPenalty;
+
+  /* 2) 走势效率：20 日净涨跌 ÷ 每日涨跌绝对值之和，带方向（顺畅下跌同样是差走势）；
+     r20 在 ±3% 以内时按 |r20|/3 缩小偏离，避免 1% 微涨把分数一下抬到 90+ */
+  const er = efficiencyRatio(closes, 20);
+  let effScore = null;
+  if (er !== null && Number.isFinite(r20)) {
+    const signed = r20 >= 0 ? er : -er;
+    const strength = clamp(Math.abs(r20) / 3, 0, 1);
+    effScore = 50 + signed * 45 * strength;
+  }
+
+  /* 3) 适度动量：60 日（上限 25%）与 20 日（上限 12%）分别分段饱和 */
+  const mom60 = momentumBandScore(r60, 25);
+  const mom20 = momentumBandScore(r20, 12);
+  const momScore = mom60 !== null && mom20 !== null ? mom60 * 0.6 + mom20 * 0.4 : mom60 !== null ? mom60 : mom20;
+
+  /* 4) 过热检查：乖离率（现价偏离 MA20）+ RSI6，与技术研判的超买口径一致 */
+  const rsi = n >= 15 ? rsiCalc(closes, 6, 12) : null;
+  const rsi6 = rsi && Number.isFinite(rsi.fast[rsi.fast.length - 1]) ? rsi.fast[rsi.fast.length - 1] : null;
+  let heatScore = null;
+  if (bias !== null) {
+    let s = 60;
+    if (bias > 8) s -= Math.min(50, (bias - 8) * 3.5);
+    else if (bias < -8) s -= Math.min(20, (-bias - 8) * 1.5);
+    if (rsi6 !== null) {
+      if (rsi6 >= 88) s -= 25;
+      else if (rsi6 >= 80) s -= 15;
+      else if (rsi6 <= 20) s += 8;
+    }
+    heatScore = clamp(s, 10, 72);
+  }
+
   const parts = [];
-  if (r20 !== null) parts.push([r20, 0.45]);
-  if (r60 !== null) parts.push([r60, 0.45]);
-  if (k.trend === '多头排列') parts.push([95, 0.1]);
-  else if (k.trend === '空头排列') parts.push([15, 0.1]);
-  else parts.push([50, 0.1]);
+  if (dirScore !== null) parts.push([dirScore, 0.35]);
+  if (effScore !== null) parts.push([effScore, 0.25]);
+  if (momScore !== null) parts.push([momScore, 0.2]);
+  if (heatScore !== null) parts.push([heatScore, 0.2]);
+  if (!parts.length) return { available: false, note: '历史 K 线数据不足', reasons: [] };
   const totalW = parts.reduce((a, p) => a + p[1], 0);
-  /* FR-22：回撤/波动已从本维度剥离，交由「风险调整收益」独立计分，避免共线重复计价 */
   const score = Math.round(clamp(parts.reduce((a, p) => a + p[0] * p[1], 0) / totalW, 0, 100));
-  const reasons = [
-    `近 20 日 ${fmtPct(k.r20)}，近 60 日 ${fmtPct(k.r60)}，近 120 日 ${fmtPct(k.r120)}。`,
-    `均线形态：${k.trend}；20 日均线 ${fmtPrice(k.ma20)}，60 日均线 ${fmtPrice(k.ma60)}。`,
-    `本维度只打方向/速度：近 120 日最大回撤 ${fmtPct(k.maxDrawdown)}、年化波动 ${ratioText(k.volatility)} 已移交「风险调整收益」维度计分。`,
-  ];
-  const note = `20日 ${fmtPct(k.r20)} · 60日 ${fmtPct(k.r60)} · ${k.trend}`;
+
+  const momLabel = !Number.isFinite(r60)
+    ? '涨跌数据不足'
+    : r60 > 100 || r20 > 50
+      ? '涨幅过大，透支风险高'
+      : r60 > 50 || r20 > 25
+        ? '已有较大涨幅，性价比下降'
+        : r60 >= 0
+          ? '处于温和上涨区间'
+          : '处于下跌区间';
+  const heatLabel =
+    heatScore === null
+      ? ''
+      : heatScore <= 25
+        ? '短线明显过热'
+        : bias > 8 || (rsi6 !== null && rsi6 >= 80)
+          ? '短线偏热'
+          : bias < -8
+            ? '位于均线下方，走势偏弱'
+            : '未见过热';
+  const reasons = [];
+  if (dirScore !== null) {
+    reasons.push(`趋势方向：${alignLabel}，现价相对 MA60 ${fmtPct(pos60)}${dirPenalty < 1 ? `；偏离 MA20 过大，方向分 ×${dirPenalty.toFixed(2)}` : ''} → 方向分 ${Math.round(dirScore)}（权重 35%）。`);
+  }
+  if (effScore !== null) {
+    const erWord = er >= 0.5 ? '单边顺畅' : er >= 0.3 ? '略有反复' : '来回拉锯';
+    reasons.push(`走势效率：近 20 日效率比率 ${er.toFixed(2)}（${erWord}）→ ${Math.round(effScore)} 分（权重 25%）。`);
+  }
+  if (momScore !== null) {
+    reasons.push(`适度动量：近 20 日 ${fmtPct(r20)}、近 60 日 ${fmtPct(r60)}，${momLabel} → ${Math.round(momScore)} 分（权重 20%）。`);
+  }
+  if (heatScore !== null) {
+    reasons.push(
+      `过热检查：现价偏离 MA20 ${fmtPct(bias)}${rsi6 !== null ? `、RSI6 ${fmtPrice(rsi6, 1)}` : ''}，${heatLabel} → ${Math.round(heatScore)} 分（权重 20%）。`
+    );
+  }
+  reasons.push('本维度只看方向、走势质量与是否过热，不含估值与基本面；近 120 日最大回撤与年化波动已移交「风险调整收益」维度计分。');
+  const note = `${alignLabel || '趋势待定'} · 效率 ${er !== null ? er.toFixed(2) : '—'} · 20日 ${fmtPct(r20)} · 60日 ${fmtPct(r60)}`;
   return { available: true, score, note, reasons };
 }
 

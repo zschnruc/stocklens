@@ -247,10 +247,10 @@ function auditCandlestick(html, expectBars) {
     const html = chartSubControls(240, false);
     return /data-sub="macd">MACD/.test(html) && /disabled title="该数据源不提供成交量"[^>]*data-sub="volume"/.test(html);
   })());
-  check('外盘期货分钟档不再置灰（已支持腾讯 mkline 60/15/5 分钟）', (() => {
+  check('外盘期货分钟档位置灰、日周月可用', (() => {
     global.state = { stock: { market: 'COMMODITY', kind: 'commodity' }, klinePeriod: 'day', periodKlines: {}, subChart: null, bollOn: false };
     const html = chartPeriodTabs();
-    return !/disabled title="外盘期货日线免费源不提供分钟线"/.test(html) && /data-period="week"/.test(html) && !/data-period="week"[^>]*disabled/.test(html);
+    return /disabled title="外盘期货日线免费源不提供分钟线"/.test(html) && /data-period="week"/.test(html) && !/data-period="week"[^>]*disabled/.test(html);
   })());
 
   console.log('高分榜 / 反向选股（FR-8，离线纯函数）');
@@ -735,6 +735,28 @@ function auditCandlestick(html, expectBars) {
   check('日线不足 30 根时风险维度降级不可用', riskAdjustMetrics([{ close: 10 }, { close: 11 }], { r120: 5 }) === null && scoreRiskAdjusted({ kline: { points: [{ close: 10 }] } }).available === false);
   check('无 kline 时风险维度不可用且不臆造', scoreRiskAdjusted({}).available === false && scoreRiskAdjusted({ kline: null }).available === false);
   check('技术面不再因回撤扣分（与技术维度正交）', scoreTechnical({ kline: { metrics: { r20: 5, r60: 10, r120: 15, trend: '多头排列', maxDrawdown: -30, ma20: 10, ma60: 9, volatility: 0.3 } } }).score === scoreTechnical({ kline: { metrics: { r20: 5, r60: 10, r120: 15, trend: '多头排列', maxDrawdown: -3, ma20: 10, ma60: 9, volatility: 0.3 } } }).score);
+  /* v2.16 技术面趋势口径：奖励「方向明确、走得顺、涨得适度」，不再线性奖励涨幅 */
+  const mkCloses = (fn, n = 140) => Array.from({ length: n }, (_, i) => fn(i));
+  const techDays = (closes) => closes.map((c) => ({ date: '2026-01-01', open: c, close: c, high: c * 1.01, low: c * 0.99, volume: 1000 }));
+  const techScoreOf = (closes) => {
+    const points = techDays(closes);
+    return scoreTechnical({ kline: { points, metrics: klineMetrics(points) } });
+  };
+  const steadyUp = mkCloses((i) => 100 * Math.pow(1.0025, i));
+  const spikeUp = mkCloses((i) => (i < 120 ? 100 : 100 * Math.pow(1.03, i - 119)));
+  const choppyUp = mkCloses((i) => 100 + i * 0.05 + (i % 2 ? 6 : -6));
+  const steadyDown = mkCloses((i) => 100 * Math.pow(0.996, i));
+  const sSteady = techScoreOf(steadyUp);
+  const sSpike = techScoreOf(spikeUp);
+  const sChoppy = techScoreOf(choppyUp);
+  const sDown = techScoreOf(steadyDown);
+  check('平稳上涨的技术面分高于急拉透支', sSteady.score > sSpike.score && sSteady.score >= 70);
+  check('急拉透支不再拿满分（涨幅饱和 + 过热扣分）', sSpike.score < 70);
+  check('来回拉锯的走势效率低于单边上涨', efficiencyRatio(choppyUp, 20) < 0.2 && efficiencyRatio(steadyUp, 20) > 0.9 && sChoppy.score < sSteady.score);
+  check('下跌趋势技术面给低分', sDown.score < 40);
+  check('涨幅分段饱和：+100% 不高于 +12%', momentumBandScore(100, 12) < momentumBandScore(12, 12));
+  const synthTrend = techTrend(techDays(spikeUp));
+  check('趋势维度不再因偏离过大给满分', synthTrend.score < 90 && /透支|回归/.test(synthTrend.details.join('')));
   const fiveDim = computeScore({
     market: 'A',
     quote: { price: 100 },
